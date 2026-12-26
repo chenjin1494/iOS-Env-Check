@@ -2,35 +2,85 @@ import SwiftUI
 
 public struct ToolsView: View {
     @ObservedObject var coordinator: ScanCoordinator
+    public var padStageWidth: CGFloat? = nil
+
     @State private var draft = ScanConfig()
     @State private var configError: String?
     @State private var stats = InteractionStatsSnapshot()
     @State private var initialized = false
     @State private var lastTouchPoint: CGPoint? = nil
 
+    public init(coordinator: ScanCoordinator, padStageWidth: CGFloat? = nil) {
+        self.coordinator = coordinator
+        self.padStageWidth = padStageWidth
+    }
+
+    private var isPadMode: Bool { padStageWidth != nil }
+    private var useTwoColumn: Bool { (padStageWidth ?? 0) >= 660 }
     private var changed: Bool { draft.normalized() != coordinator.config }
 
     public var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 14) {
-                    policyCard
-                    networkCard
-                    applyCard
-                    activeProbesCard
-                    touchPadCard
+        Group {
+            if isPadMode {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("工具与配置")
+                                .font(.largeTitle.weight(.bold))
+                            Text("策略切换、按需授权采样与交互行为测试工作台")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        if useTwoColumn {
+                            HStack(alignment: .top, spacing: 16) {
+                                VStack(spacing: 16) {
+                                    policyCard
+                                    networkCard
+                                    applyCard
+                                }
+                                .frame(maxWidth: .infinity)
+                                VStack(spacing: 16) {
+                                    activeProbesCard
+                                    touchPadCard(height: 176)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            stackedContent
+                        }
+                    }
+                    .padding(.horizontal, 26)
+                    .padding(.top, 20)
+                    .padding(.bottom, 30)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-            }
-            .background(Theme.canvas.ignoresSafeArea())
-            .navigationTitle("工具与配置")
-            .onAppear {
-                if !initialized { draft = coordinator.config; initialized = true }
-                stats = InteractionMonitor.shared.snapshot()
+                .background(Theme.canvas.ignoresSafeArea())
+            } else {
+                NavigationView {
+                    ScrollView {
+                        stackedContent
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                    }
+                    .background(Theme.canvas.ignoresSafeArea())
+                    .navigationTitle("工具与配置")
+                }
+                .navigationViewStyle(.stack)
             }
         }
-        .navigationViewStyle(.stack)
+        .onAppear {
+            if !initialized { draft = coordinator.config; initialized = true }
+            stats = InteractionMonitor.shared.snapshot()
+        }
+    }
+
+    private var stackedContent: some View {
+        VStack(spacing: 14) {
+            policyCard
+            networkCard
+            applyCard
+            activeProbesCard
+            touchPadCard(height: 132)
+        }
     }
 
     private var policyCard: some View {
@@ -38,21 +88,15 @@ public struct ToolsView: View {
             SectionHeaderView("扫描策略", symbol: "shield.lefthalf.filled", color: Theme.accent)
             Toggle(isOn: $draft.allowDebugEnvironment) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("允许开发调试环境")
-                        .font(.subheadline.weight(.medium))
-                    Text("放行调试器附加、异常端口等开发特征")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                    Text("允许开发调试环境").font(.subheadline.weight(.medium))
+                    Text("放行调试器附加、异常端口等开发特征").font(.caption2).foregroundColor(.secondary)
                 }
             }
             Divider()
             Toggle(isOn: $draft.strictBindingMode) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("严格绑定应用身份")
-                        .font(.subheadline.weight(.medium))
-                    Text("比对期望 Bundle ID / Team ID / CDHash")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                    Text("严格绑定应用身份").font(.subheadline.weight(.medium))
+                    Text("比对期望 Bundle ID / Team ID / CDHash").font(.caption2).foregroundColor(.secondary)
                 }
             }
             if draft.strictBindingMode {
@@ -83,11 +127,9 @@ public struct ToolsView: View {
             SectionHeaderView("外部网络", symbol: "network", color: Theme.teal)
             Toggle(isOn: $draft.enableNetworkProbes) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("允许联网探测")
-                        .font(.subheadline.weight(.medium))
+                    Text("允许联网探测").font(.subheadline.weight(.medium))
                     Text(draft.enableNetworkProbes ? "每次扫描解析目标域名" : "默认离线，不发起外部 DNS / HTTPS")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                        .font(.caption2).foregroundColor(.secondary)
                 }
             }
             if draft.enableNetworkProbes {
@@ -96,14 +138,12 @@ public struct ToolsView: View {
                         .keyboardType(.URL)
                     styledField("可选叶证书 DER 的 SHA-256（64 位）", $draft.certificatePin)
                     Text("应用后每次扫描解析目标域名。手动检查会向该地址发起 HTTPS HEAD 请求，验证系统信任和已填写的证书摘要，不跟随跳转。")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                        .font(.caption2).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text("默认离线。扫描仅检查本机配置、网络状态和回环服务，不主动发起外部 DNS 或 HTTPS 请求。")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .font(.caption2).foregroundColor(.secondary)
             }
             Text("仅用于连通性与证书检查，不上传报告。出口情报、服务端证明和动态规则需单独接入。")
                 .font(.caption2)
@@ -134,13 +174,11 @@ public struct ToolsView: View {
 
             if let configError {
                 Label(configError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundColor(Theme.high)
+                    .font(.caption).foregroundColor(Theme.high)
             }
             if changed {
                 Label("修改尚未应用，当前扫描沿用已生效的设置。", systemImage: "info.circle")
-                    .font(.caption2)
-                    .foregroundColor(Theme.medium)
+                    .font(.caption2).foregroundColor(Theme.medium)
             }
         }
         .diagnosticCard()
@@ -152,108 +190,76 @@ public struct ToolsView: View {
 
             if coordinator.config.enableNetworkProbes {
                 probeRow(
-                    title: "检查 HTTPS 连接与证书",
-                    tag: "NET-02",
-                    symbol: "lock.rotation",
-                    color: Theme.teal,
-                    busy: coordinator.networking,
-                    disabled: coordinator.networking || changed,
+                    title: "检查 HTTPS 连接与证书", tag: "NET-02",
+                    symbol: "lock.rotation", color: Theme.teal,
+                    busy: coordinator.networking, disabled: coordinator.networking || changed,
                     statusText: coordinator.networkStatus
-                ) {
-                    coordinator.runLiveNetworkProbe()
-                }
+                ) { coordinator.runLiveNetworkProbe() }
                 Divider()
             }
 
             probeRow(
-                title: "定位授权后采样 3 秒",
-                tag: "VM-05/06",
-                symbol: "location.fill",
-                color: Theme.accent,
-                busy: coordinator.sampling,
-                disabled: coordinator.sampling,
+                title: "定位授权后采样 3 秒", tag: "VM-05/06",
+                symbol: "location.fill", color: Theme.accent,
+                busy: coordinator.sampling, disabled: coordinator.sampling,
                 statusText: coordinator.locationStatus
-            ) {
-                coordinator.requestLocationAndSample()
-            }
+            ) { coordinator.requestLocationAndSample() }
             Divider()
 
             probeRow(
-                title: "生物识别与安全隔区签名",
-                tag: "VM-11",
-                symbol: "faceid",
-                color: Theme.carrier,
-                busy: coordinator.authenticating,
-                disabled: coordinator.authenticating,
+                title: "生物识别与安全隔区签名", tag: "VM-11",
+                symbol: "faceid", color: Theme.carrier,
+                busy: coordinator.authenticating, disabled: coordinator.authenticating,
                 statusText: coordinator.biometryStatus
-            ) {
-                coordinator.runBiometry()
-            }
+            ) { coordinator.runBiometry() }
             Divider()
 
             probeRow(
-                title: "本地 WebView 环境",
-                tag: "VM-13",
-                symbol: "safari.fill",
-                color: Theme.medium,
-                busy: coordinator.webRunning,
-                disabled: coordinator.webRunning,
+                title: "本地 WebView 环境", tag: "VM-13",
+                symbol: "safari.fill", color: Theme.medium,
+                busy: coordinator.webRunning, disabled: coordinator.webRunning,
                 statusText: coordinator.webStatus
-            ) {
-                coordinator.runWebProbe()
-            }
+            ) { coordinator.runWebProbe() }
 
             Text("仅复用最近 60 秒的手动结果。摄像头和音频项只枚举设备与现有路由，不采集音视频。")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .padding(.top, 2)
+                .font(.caption2).foregroundColor(.secondary).padding(.top, 2)
         }
         .diagnosticCard()
     }
 
     private func probeRow(
-        title: String,
-        tag: String,
-        symbol: String,
-        color: Color,
-        busy: Bool,
-        disabled: Bool,
-        statusText: String,
-        action: @escaping () -> Void
+        title: String, tag: String, symbol: String, color: Color,
+        busy: Bool, disabled: Bool, statusText: String, action: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button(action: action) {
-                HStack(spacing: 11) {
-                    IconChip(symbol: symbol, color: color, size: 32)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(disabled ? .secondary : .primary)
-                            BadgeView(text: tag, color: color)
-                        }
-                        Text(statusText)
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
+        Button(action: action) {
+            HStack(spacing: 11) {
+                IconChip(symbol: symbol, color: color, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(disabled ? .secondary : .primary)
+                        BadgeView(text: tag, color: color)
                     }
-                    Spacer()
-                    if busy {
-                        ProgressView().scaleEffect(0.85)
-                    } else {
-                        Image(systemName: "play.circle.fill")
-                            .font(.title3)
-                            .foregroundColor(disabled ? Color(UIColor.tertiaryLabel) : color)
-                    }
+                    Text(statusText)
+                        .font(.caption2).foregroundColor(.secondary)
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                }
+                Spacer()
+                if busy {
+                    ProgressView().scaleEffect(0.85)
+                } else {
+                    Image(systemName: "play.circle.fill")
+                        .font(.title3)
+                        .foregroundColor(disabled ? Color(UIColor.tertiaryLabel) : color)
                 }
             }
-            .buttonStyle(.plain)
-            .disabled(disabled)
         }
+        .buttonStyle(.plain)
+        .disabled(disabled)
     }
 
-    private var touchPadCard: some View {
+    private func touchPadCard(height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeaderView("触控与运动统计 · AUTO-06 至 09", symbol: "hand.draw.fill", color: Theme.accent)
 
@@ -283,24 +289,16 @@ public struct ToolsView: View {
                     }
 
                     VStack(spacing: 6) {
-                        Image(systemName: "hand.tap.fill")
-                            .font(.title3)
-                            .foregroundColor(Theme.accent)
-                        Text("在此区域连续点击或滑动")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.primary)
-                        Text("用于采样触控物理特征、轨迹熵与机身微震耦合")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                        Image(systemName: "hand.tap.fill").font(.title3).foregroundColor(Theme.accent)
+                        Text("在此区域连续点击或滑动").font(.subheadline.weight(.semibold)).foregroundColor(.primary)
+                        Text("用于采样触控物理特征、轨迹熵与机身微震耦合").font(.caption2).foregroundColor(.secondary)
                     }
                     .allowsHitTesting(false)
                 }
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            lastTouchPoint = value.location
-                        }
+                        .onChanged { value in lastTouchPoint = value.location }
                         .onEnded { _ in
                             stats = InteractionMonitor.shared.snapshot()
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -309,7 +307,7 @@ public struct ToolsView: View {
                         }
                 )
             }
-            .frame(height: 132)
+            .frame(height: height)
 
             LazyVGrid(columns: [
                 GridItem(.flexible(), spacing: 8),
@@ -325,13 +323,10 @@ public struct ToolsView: View {
             }
 
             HStack(spacing: 10) {
-                Button {
-                    refreshStats()
-                } label: {
+                Button { refreshStats() } label: {
                     Label("刷新并重扫", systemImage: "arrow.clockwise")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
                         .foregroundColor(Theme.accent)
                         .background(Theme.accent.opacity(0.12))
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -344,8 +339,7 @@ public struct ToolsView: View {
                 } label: {
                     Label("清空统计", systemImage: "trash")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
                         .foregroundColor(Theme.high)
                         .background(Theme.high.opacity(0.10))
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -354,8 +348,7 @@ public struct ToolsView: View {
             }
 
             Text("仅前台采样，统计保存在内存中。辅助功能状态、剪贴板变化等只作背景信息。")
-                .font(.caption2)
-                .foregroundColor(.secondary)
+                .font(.caption2).foregroundColor(.secondary)
         }
         .diagnosticCard()
     }
@@ -385,10 +378,7 @@ public struct ToolsView: View {
             .padding(.vertical, 9)
             .background(Theme.elevated)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Theme.hairline, lineWidth: 0.7)
-            )
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.7))
     }
 
     private func refreshStats() {

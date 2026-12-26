@@ -2,9 +2,21 @@ import SwiftUI
 
 public struct ChecksListView: View {
     @ObservedObject var coordinator: ScanCoordinator
+    public var padStageWidth: CGFloat? = nil
+
     @State private var selectedCategory: AnomalyCategory? = nil
     @State private var statusFilter: StatusFilter = .all
     @State private var query: String = ""
+    @State private var selectedID: String? = nil
+    @State private var modalItem: CheckResult? = nil
+
+    public init(coordinator: ScanCoordinator, padStageWidth: CGFloat? = nil) {
+        self.coordinator = coordinator
+        self.padStageWidth = padStageWidth
+    }
+
+    private var isPadMode: Bool { padStageWidth != nil }
+    private var useSplitView: Bool { (padStageWidth ?? 0) >= 660 }
 
     private enum StatusFilter: String, CaseIterable, Identifiable {
         case all = "全部状态"
@@ -38,38 +50,44 @@ public struct ChecksListView: View {
         }
     }
 
+    private var currentDetailItem: CheckResult? {
+        if let id = selectedID, let found = filtered.first(where: { $0.id == id }) {
+            return found
+        }
+        return filtered.first(where: { $0.status == .hit }) ?? filtered.first
+    }
+
     public var body: some View {
+        Group {
+            if isPadMode {
+                padBody
+            } else {
+                phoneBody
+            }
+        }
+        .sheet(item: $modalItem) { item in
+            NavigationView {
+                CheckDetailView(result: item, embedded: true)
+                    .navigationTitle(item.id)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("关闭") { modalItem = nil }
+                        }
+                    }
+            }
+            .navigationViewStyle(.stack)
+        }
+    }
+
+    // MARK: - iPhone Layout
+
+    private var phoneBody: some View {
         NavigationView {
             VStack(spacing: 0) {
-                filterBar
+                filterBar(showInlineSearch: false)
                 Divider().opacity(0.6)
-
-                if filtered.isEmpty {
-                    ScrollView {
-                        EmptyStateCard(
-                            symbol: "line.3.horizontal.decrease.circle",
-                            title: coordinator.report == nil ? "等待扫描结果" : "没有匹配的检测项",
-                            subtitle: coordinator.report == nil ? "首次检测完成后将显示全部 101 项" : "尝试切换分类、状态筛选或清空搜索关键字",
-                            showProgress: coordinator.report == nil
-                        )
-                        .padding(20)
-                    }
-                    .background(Theme.canvas)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(filtered) { item in
-                                NavigationLink(destination: CheckDetailView(result: item)) {
-                                    checkRowCard(item)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                    }
-                    .background(Theme.canvas)
-                }
+                listScrollContent(useSelection: false)
             }
             .searchable(text: $query, prompt: "搜索检测 ID / 标题 / 摘要")
             .navigationTitle("检测项 (\(filtered.count))")
@@ -77,8 +95,139 @@ public struct ChecksListView: View {
         .navigationViewStyle(.stack)
     }
 
-    private var filterBar: some View {
+    // MARK: - iPad True Master-Detail Layout
+
+    private var padBody: some View {
+        Group {
+            if useSplitView {
+                let masterWidth = min(396, max(310, (padStageWidth ?? 900) * 0.43))
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("检测项 (\(filtered.count))")
+                            .font(.title2.weight(.bold))
+                            .padding(.horizontal, 16)
+                            .padding(.top, 18)
+                            .padding(.bottom, 8)
+                        filterBar(showInlineSearch: true)
+                        Divider().opacity(0.6)
+                        listScrollContent(useSelection: true)
+                    }
+                    .frame(width: masterWidth)
+                    .background(Theme.canvas)
+
+                    Rectangle()
+                        .fill(Theme.hairline)
+                        .frame(width: 1)
+                        .ignoresSafeArea()
+
+                    if let item = currentDetailItem {
+                        CheckDetailView(result: item, embedded: true)
+                            .id(item.id)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Theme.canvas.ignoresSafeArea())
+                    } else {
+                        EmptyStateCard(
+                            symbol: "checklist",
+                            title: coordinator.report == nil ? "等待扫描结果" : "未选中检测项",
+                            subtitle: coordinator.report == nil ? "扫描完成后自动展示全部 101 项检测" : "从左侧选择任意条目查看原始证据",
+                            showProgress: coordinator.report == nil
+                        )
+                        .padding(32)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.canvas.ignoresSafeArea())
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("检测项 (\(filtered.count))")
+                        .font(.largeTitle.weight(.bold))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 18)
+                        .padding(.bottom, 8)
+                    filterBar(showInlineSearch: true)
+                    Divider().opacity(0.6)
+                    listScrollContent(useSelection: false, openModal: true)
+                }
+                .background(Theme.canvas.ignoresSafeArea())
+            }
+        }
+    }
+
+    private func listScrollContent(useSelection: Bool, openModal: Bool = false) -> some View {
+        Group {
+            if filtered.isEmpty {
+                ScrollView {
+                    EmptyStateCard(
+                        symbol: "line.3.horizontal.decrease.circle",
+                        title: coordinator.report == nil ? "等待扫描结果" : "没有匹配的检测项",
+                        subtitle: coordinator.report == nil ? "首次检测完成后将显示全部 101 项" : "尝试切换分类、状态筛选或清空搜索关键字",
+                        showProgress: coordinator.report == nil
+                    )
+                    .padding(20)
+                }
+                .background(Theme.canvas)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(filtered) { item in
+                            let isSelected = useSelection && (currentDetailItem?.id == item.id)
+                            if useSelection {
+                                Button {
+                                    selectedID = item.id
+                                } label: {
+                                    checkRowCard(item, selected: isSelected)
+                                }
+                                .buttonStyle(.plain)
+                            } else if openModal {
+                                Button {
+                                    modalItem = item
+                                } label: {
+                                    checkRowCard(item, selected: false)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                NavigationLink(destination: CheckDetailView(result: item)) {
+                                    checkRowCard(item, selected: false)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .background(Theme.canvas)
+            }
+        }
+    }
+
+    private func filterBar(showInlineSearch: Bool) -> some View {
         VStack(spacing: 8) {
+            if showInlineSearch {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    TextField("搜索检测 ID / 标题 / 摘要", text: $query)
+                        .font(.subheadline)
+                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
+                .background(Theme.elevated)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.horizontal, 16)
+            }
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(StatusFilter.allCases) { f in
@@ -124,16 +273,15 @@ public struct ChecksListView: View {
                 .padding(.vertical, 6)
                 .foregroundColor(active ? .white : .primary)
                 .background(active ? color : Theme.card)
-                .overlay(
-                    Capsule().strokeBorder(active ? color : Theme.hairline, lineWidth: 0.8)
-                )
+                .overlay(Capsule().strokeBorder(active ? color : Theme.hairline, lineWidth: 0.8))
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
     }
 
-    private func checkRowCard(_ item: CheckResult) -> some View {
+    private func checkRowCard(_ item: CheckResult, selected: Bool) -> some View {
         let stColor = Theme.color(for: item.status)
+        let accentTint: Color? = selected ? Theme.accent : (item.status == .hit ? stColor : nil)
         return HStack(alignment: .top, spacing: 11) {
             IconChip(symbol: Theme.symbol(for: item.status), color: stColor, size: 32)
                 .padding(.top, 1)
@@ -179,22 +327,36 @@ public struct ChecksListView: View {
                 }
             }
         }
-        .diagnosticCard(tint: item.status == .hit ? stColor : nil, padding: 12)
+        .diagnosticCard(tint: accentTint, padding: 12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1.4)
+        )
     }
 }
 
 public struct CheckDetailView: View {
     public let result: CheckResult
+    public var embedded: Bool = false
+
+    public init(result: CheckResult, embedded: Bool = false) {
+        self.result = result
+        self.embedded = embedded
+    }
 
     public var body: some View {
         let stColor = Theme.color(for: result.status)
-        ScrollView {
+        let scroll = ScrollView {
             VStack(spacing: 14) {
-                // Hero header
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         IconChip(symbol: Theme.symbol(for: result.status), color: stColor, size: 42)
                         VStack(alignment: .leading, spacing: 4) {
+                            if embedded {
+                                Text(result.id)
+                                    .font(.system(.caption, design: .monospaced).weight(.bold))
+                                    .foregroundColor(stColor)
+                            }
                             Text(result.title)
                                 .font(.headline)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -213,7 +375,6 @@ public struct CheckDetailView: View {
                 }
                 .diagnosticCard(tint: stColor)
 
-                // Key metrics strip
                 LazyVGrid(columns: [
                     GridItem(.flexible(), spacing: 10),
                     GridItem(.flexible(), spacing: 10),
@@ -224,7 +385,6 @@ public struct CheckDetailView: View {
                     MetricTile(title: "置信度", value: String(format: "%.0f%%", result.confidence * 100), symbol: "dial.medium.fill", color: Theme.accent)
                 }
 
-                // Metadata
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHeaderView("检测元信息", symbol: "info.circle.fill", color: Theme.accent)
                     DiagnosticKVRow(key: "检测编号", value: result.id, copyable: true)
@@ -237,7 +397,6 @@ public struct CheckDetailView: View {
                 }
                 .diagnosticCard()
 
-                // Raw evidence
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHeaderView("原始证据键值", symbol: "terminal.fill", color: Theme.teal, trailing: "\(result.evidence.count) 项")
                     if result.evidence.isEmpty {
@@ -258,10 +417,18 @@ public struct CheckDetailView: View {
                 }
                 .diagnosticCard()
             }
-            .padding(16)
+            .padding(embedded ? 20 : 16)
         }
         .background(Theme.canvas.ignoresSafeArea())
-        .navigationTitle(result.id)
-        .navigationBarTitleDisplayMode(.inline)
+
+        return Group {
+            if embedded {
+                scroll
+            } else {
+                scroll
+                    .navigationTitle(result.id)
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
     }
 }

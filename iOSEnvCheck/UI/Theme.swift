@@ -13,6 +13,7 @@ public enum Theme {
     public static let indigo = adaptive(light: (0.34, 0.33, 0.78), dark: (0.52, 0.52, 0.96))
 
     public static let canvas = Color(UIColor.systemGroupedBackground)
+    public static let sidebar = adaptive(light: (0.955, 0.960, 0.975), dark: (0.075, 0.080, 0.095))
     public static let card = Color(UIColor.secondarySystemGroupedBackground)
     public static let elevated = Color(UIColor.tertiarySystemGroupedBackground)
     public static let hairline = Color(UIColor { traits in

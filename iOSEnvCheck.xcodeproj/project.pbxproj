@@ -32,6 +32,7 @@
 		C151A43CDEB014EBD8B39BC5 /* AutomationDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BE4CC8AF48AD8F741FF52D3 /* AutomationDetector.swift */; };
 		E23B54B77348197B778BCFFB /* SelfIntegrityDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CCBF973B58C15CE68F463D0 /* SelfIntegrityDetector.swift */; };
 		D94E0F9AFC8F25EE2AA57D19 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C47E6FD1E5004721CC58D55 /* Theme.swift */; };
+		20A525F4180675D244F2A4F5 /* iPadShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B84A8D92720E6717E57C87 /* iPadShellView.swift */; };
 		A9CB9E7517C0542697B91754 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6886A157BAE0F3CEB8529CEB /* ContentView.swift */; };
 		A5166014108BAEE3D7267695 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBCCEA1C42E8A9BAA393DE37 /* OverviewView.swift */; };
 		9D52D45A76E3B72A148234CF /* ChecksListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 211AAE555859A45211F888C3 /* ChecksListView.swift */; };
@@ -72,6 +73,7 @@
 		2BE4CC8AF48AD8F741FF52D3 /* AutomationDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationDetector.swift; sourceTree = "<group>"; };
 		9CCBF973B58C15CE68F463D0 /* SelfIntegrityDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfIntegrityDetector.swift; sourceTree = "<group>"; };
 		0C47E6FD1E5004721CC58D55 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		05B84A8D92720E6717E57C87 /* iPadShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iPadShellView.swift; sourceTree = "<group>"; };
 		6886A157BAE0F3CEB8529CEB /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		DBCCEA1C42E8A9BAA393DE37 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
 		211AAE555859A45211F888C3 /* ChecksListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecksListView.swift; sourceTree = "<group>"; };
@@ -167,6 +169,7 @@
 			isa = PBXGroup;
 			children = (
 				0C47E6FD1E5004721CC58D55 /* Theme.swift */,
+				05B84A8D92720E6717E57C87 /* iPadShellView.swift */,
 				6886A157BAE0F3CEB8529CEB /* ContentView.swift */,
 				DBCCEA1C42E8A9BAA393DE37 /* OverviewView.swift */,
 				211AAE555859A45211F888C3 /* ChecksListView.swift */,
@@ -318,6 +321,7 @@
 				C151A43CDEB014EBD8B39BC5 /* AutomationDetector.swift in Sources */,
 				E23B54B77348197B778BCFFB /* SelfIntegrityDetector.swift in Sources */,
 				D94E0F9AFC8F25EE2AA57D19 /* Theme.swift in Sources */,
+				20A525F4180675D244F2A4F5 /* iPadShellView.swift in Sources */,
 				A9CB9E7517C0542697B91754 /* ContentView.swift in Sources */,
 				A5166014108BAEE3D7267695 /* OverviewView.swift in Sources */,
 				9D52D45A76E3B72A148234CF /* ChecksListView.swift in Sources */,

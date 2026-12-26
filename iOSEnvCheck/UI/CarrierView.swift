@@ -2,39 +2,100 @@ import SwiftUI
 
 public struct CarrierView: View {
     @ObservedObject var coordinator: ScanCoordinator
+    public var padStageWidth: CGFloat? = nil
+
+    public init(coordinator: ScanCoordinator, padStageWidth: CGFloat? = nil) {
+        self.coordinator = coordinator
+        self.padStageWidth = padStageWidth
+    }
+
+    private var isPadMode: Bool { padStageWidth != nil }
+    private var useTwoColumn: Bool { (padStageWidth ?? 0) >= 660 }
 
     public var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if let c = coordinator.report?.carrier {
-                        heroCard(c)
-                        summaryMetrics(c)
-                        identityCard(c)
-                        codeSignCard(c)
-                        if !c.baselineChecks.isEmpty {
-                            baselineCard(c)
+        Group {
+            if isPadMode {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("App 载体信息")
+                                .font(.largeTitle.weight(.bold))
+                            Text("当前检测 App 的自身签名、描述文件、基线与内核生效权限")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
                         }
-                        provisionCard(c)
-                        entitlementsCard(c)
-                        bundlePathCard(c)
-                    } else {
-                        EmptyStateCard(
-                            symbol: "shippingbox",
-                            title: "尚未完成扫描",
-                            subtitle: "完成扫描后将展示当前 App 自身签名载体与权限详情",
-                            showProgress: coordinator.isScanning
-                        )
-                        .padding(.top, 36)
+                        if let c = coordinator.report?.carrier {
+                            heroCard(c)
+                            summaryMetrics(c)
+                            if useTwoColumn {
+                                HStack(alignment: .top, spacing: 16) {
+                                    VStack(spacing: 16) {
+                                        identityCard(c)
+                                        provisionCard(c)
+                                        bundlePathCard(c)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    VStack(spacing: 16) {
+                                        codeSignCard(c)
+                                        if !c.baselineChecks.isEmpty { baselineCard(c) }
+                                        entitlementsCard(c)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                            } else {
+                                stackedContent(c)
+                            }
+                        } else {
+                            emptyState
+                        }
                     }
+                    .padding(.horizontal, 26)
+                    .padding(.top, 20)
+                    .padding(.bottom, 30)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .background(Theme.canvas.ignoresSafeArea())
+            } else {
+                NavigationView {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            if let c = coordinator.report?.carrier {
+                                heroCard(c)
+                                summaryMetrics(c)
+                                stackedContent(c)
+                            } else {
+                                emptyState
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    }
+                    .background(Theme.canvas.ignoresSafeArea())
+                    .navigationTitle("App 载体信息")
+                }
+                .navigationViewStyle(.stack)
             }
-            .background(Theme.canvas.ignoresSafeArea())
-            .navigationTitle("App 载体信息")
         }
-        .navigationViewStyle(.stack)
+    }
+
+    private func stackedContent(_ c: CarrierProfile) -> some View {
+        VStack(spacing: 14) {
+            identityCard(c)
+            codeSignCard(c)
+            if !c.baselineChecks.isEmpty { baselineCard(c) }
+            provisionCard(c)
+            entitlementsCard(c)
+            bundlePathCard(c)
+        }
+    }
+
+    private var emptyState: some View {
+        EmptyStateCard(
+            symbol: "shippingbox",
+            title: "尚未完成扫描",
+            subtitle: "完成扫描后将展示当前 App 自身签名载体与权限详情",
+            showProgress: coordinator.isScanning
+        )
+        .padding(.top, 36)
     }
 
     private func heroCard(_ c: CarrierProfile) -> some View {
@@ -47,25 +108,37 @@ public struct CarrierView: View {
                     size: 44
                 )
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(c.signingMode)
-                        .font(.title3.weight(.bold))
-                        .foregroundColor(.primary)
+                    Text(c.signingMode).font(.title3.weight(.bold)).foregroundColor(.primary)
                     Text(c.bundleIdentifier.isEmpty ? "—" : c.bundleIdentifier)
                         .font(.system(.caption, design: .monospaced))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
+                if isPadMode {
+                    HStack(spacing: 6) {
+                        BadgeView(
+                            text: c.hasTrollStoreMarker ? "标记: \(c.trollStoreMarkerName)" : "无 TrollStore 标记",
+                            color: c.hasTrollStoreMarker ? Theme.medium : Theme.safe
+                        )
+                        BadgeView(
+                            text: c.goldenManifestLoaded ? (c.goldenManifestMatched ? "基线匹配" : "基线待核验") : "无内置基线",
+                            color: c.goldenManifestLoaded ? (c.goldenManifestMatched ? Theme.safe : Theme.medium) : .secondary
+                        )
+                    }
+                }
             }
-            HStack(spacing: 6) {
-                BadgeView(
-                    text: c.hasTrollStoreMarker ? "标记: \(c.trollStoreMarkerName)" : "无 TrollStore 标记",
-                    color: c.hasTrollStoreMarker ? Theme.medium : Theme.safe
-                )
-                BadgeView(
-                    text: c.goldenManifestLoaded ? (c.goldenManifestMatched ? "基线匹配" : "基线待核验") : "无内置基线",
-                    color: c.goldenManifestLoaded ? (c.goldenManifestMatched ? Theme.safe : Theme.medium) : .secondary
-                )
+            if !isPadMode {
+                HStack(spacing: 6) {
+                    BadgeView(
+                        text: c.hasTrollStoreMarker ? "标记: \(c.trollStoreMarkerName)" : "无 TrollStore 标记",
+                        color: c.hasTrollStoreMarker ? Theme.medium : Theme.safe
+                    )
+                    BadgeView(
+                        text: c.goldenManifestLoaded ? (c.goldenManifestMatched ? "基线匹配" : "基线待核验") : "无内置基线",
+                        color: c.goldenManifestLoaded ? (c.goldenManifestMatched ? Theme.safe : Theme.medium) : .secondary
+                    )
+                }
             }
         }
         .diagnosticCard(tint: color)
@@ -105,11 +178,7 @@ public struct CarrierView: View {
         let hashesMatch = !c.cdHashDisk.isEmpty && !c.cdHashKernel.isEmpty &&
             c.cdHashDisk.lowercased() == c.cdHashKernel.lowercased()
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeaderView(
-                "CodeSignature 与哈希",
-                symbol: "checkmark.seal.fill",
-                color: hashesMatch ? Theme.safe : Theme.accent
-            )
+            SectionHeaderView("CodeSignature 与哈希", symbol: "checkmark.seal.fill", color: hashesMatch ? Theme.safe : Theme.accent)
             DiagnosticKVRow(key: "csops 状态值", value: c.codeSignStatusHex, copyable: true)
             if !c.codeSignFlags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -123,16 +192,12 @@ public struct CarrierView: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 5) {
-                Text("CDHash (磁盘)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text("CDHash (磁盘)").font(.caption).foregroundColor(.secondary)
                 CopyableCodeBlock(text: c.cdHashDisk)
             }
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("CDHash (内核)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text("CDHash (内核)").font(.caption).foregroundColor(.secondary)
                     if hashesMatch {
                         BadgeView(text: "一致", color: Theme.safe, icon: "checkmark")
                     }
@@ -155,8 +220,7 @@ public struct CarrierView: View {
             ForEach(c.baselineChecks.keys.sorted(), id: \.self) { key in
                 let st = c.baselineChecks[key] ?? .notRun
                 HStack {
-                    Text(key)
-                        .font(.system(.footnote, design: .monospaced))
+                    Text(key).font(.system(.footnote, design: .monospaced))
                     Spacer()
                     BadgeView(text: st.displayName, color: Theme.color(for: st))
                 }
@@ -190,9 +254,7 @@ public struct CarrierView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeaderView("内核实际生效 Entitlements", symbol: "key.fill", color: Theme.carrier, trailing: "\(c.entitlements.count) 项")
             if c.entitlements.isEmpty {
-                Text("未读取到有效 Entitlements")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                Text("未读取到有效 Entitlements").font(.subheadline).foregroundColor(.secondary)
             } else {
                 ForEach(c.entitlements, id: \.self) { e in
                     Text(e)

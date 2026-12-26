@@ -2,36 +2,96 @@ import SwiftUI
 
 public struct HardwareMatrixView: View {
     @ObservedObject var coordinator: ScanCoordinator
+    public var padStageWidth: CGFloat? = nil
+
+    public init(coordinator: ScanCoordinator, padStageWidth: CGFloat? = nil) {
+        self.coordinator = coordinator
+        self.padStageWidth = padStageWidth
+    }
+
+    private var isPadMode: Bool { padStageWidth != nil }
+    private var useTwoColumn: Bool { (padStageWidth ?? 0) >= 660 }
 
     public var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if let h = coordinator.report?.hardware {
-                        deviceHeroCard(h)
-                        metricsGrid(h)
-                        osAndKernelCard(h)
-                        cpuDetailCard(h)
-                        gpuDisplayCard(h)
-                        lowLevelProbesCard(h)
-                        mobileGestaltCard(h)
-                    } else {
-                        EmptyStateCard(
-                            symbol: "cpu",
-                            title: "尚未完成扫描",
-                            subtitle: "完成扫描后将展示硬件规格、时钟基准、Metal 与内核映射矩阵",
-                            showProgress: coordinator.isScanning
-                        )
-                        .padding(.top, 36)
+        Group {
+            if isPadMode {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("硬件与内核矩阵")
+                                .font(.largeTitle.weight(.bold))
+                            Text("硬件 SKU 规格、时钟基准、Metal GPU 与底层只读探测对账")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        if let h = coordinator.report?.hardware {
+                            deviceHeroCard(h)
+                            metricsGrid(h, columns: useTwoColumn ? 3 : 2)
+                            if useTwoColumn {
+                                HStack(alignment: .top, spacing: 16) {
+                                    VStack(spacing: 16) {
+                                        osAndKernelCard(h)
+                                        cpuDetailCard(h)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    VStack(spacing: 16) {
+                                        gpuDisplayCard(h)
+                                        lowLevelProbesCard(h)
+                                        mobileGestaltCard(h)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                            } else {
+                                osAndKernelCard(h)
+                                cpuDetailCard(h)
+                                gpuDisplayCard(h)
+                                lowLevelProbesCard(h)
+                                mobileGestaltCard(h)
+                            }
+                        } else {
+                            emptyState
+                        }
                     }
+                    .padding(.horizontal, 26)
+                    .padding(.top, 20)
+                    .padding(.bottom, 30)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .background(Theme.canvas.ignoresSafeArea())
+            } else {
+                NavigationView {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            if let h = coordinator.report?.hardware {
+                                deviceHeroCard(h)
+                                metricsGrid(h, columns: 2)
+                                osAndKernelCard(h)
+                                cpuDetailCard(h)
+                                gpuDisplayCard(h)
+                                lowLevelProbesCard(h)
+                                mobileGestaltCard(h)
+                            } else {
+                                emptyState
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    }
+                    .background(Theme.canvas.ignoresSafeArea())
+                    .navigationTitle("硬件与内核矩阵")
+                }
+                .navigationViewStyle(.stack)
             }
-            .background(Theme.canvas.ignoresSafeArea())
-            .navigationTitle("硬件与内核矩阵")
         }
-        .navigationViewStyle(.stack)
+    }
+
+    private var emptyState: some View {
+        EmptyStateCard(
+            symbol: "cpu",
+            title: "尚未完成扫描",
+            subtitle: "完成扫描后将展示硬件规格、时钟基准、Metal 与内核映射矩阵",
+            showProgress: coordinator.isScanning
+        )
+        .padding(.top, 36)
     }
 
     private func deviceHeroCard(_ h: HardwareSnapshot) -> some View {
@@ -48,26 +108,33 @@ public struct HardwareMatrixView: View {
                         .foregroundColor(.secondary)
                 }
                 Spacer()
+                if isPadMode {
+                    HStack(spacing: 6) {
+                        BadgeView(text: "iOS \(h.osVersion)", color: Theme.accent, icon: "gear")
+                        BadgeView(text: "Build \(h.buildVersion)", color: Theme.teal)
+                        BadgeView(text: "Darwin \(h.darwinRelease)", color: Theme.indigo)
+                    }
+                }
             }
-            HStack(spacing: 6) {
-                BadgeView(text: "iOS \(h.osVersion)", color: Theme.accent, icon: "gear")
-                BadgeView(text: "Build \(h.buildVersion)", color: Theme.teal)
-                BadgeView(text: "Darwin \(h.darwinRelease)", color: Theme.indigo)
+            if !isPadMode {
+                HStack(spacing: 6) {
+                    BadgeView(text: "iOS \(h.osVersion)", color: Theme.accent, icon: "gear")
+                    BadgeView(text: "Build \(h.buildVersion)", color: Theme.teal)
+                    BadgeView(text: "Darwin \(h.darwinRelease)", color: Theme.indigo)
+                }
             }
         }
         .diagnosticCard(tint: Theme.accent)
     }
 
-    private func metricsGrid(_ h: HardwareSnapshot) -> some View {
+    private func metricsGrid(_ h: HardwareSnapshot, columns: Int) -> some View {
         let memGB = String(format: "%.1f GB", Double(h.memBytes) / 1_073_741_824.0)
         let pageOk = h.pageSize == 16384
         let cacheOk = h.cacheLineSize == 128
         let freqMHz = h.machFreqHz > 0 ? String(format: "%.1f MHz", h.machFreqHz / 1_000_000.0) : "—"
         let freqOk = abs(h.machFreqHz - 24_000_000.0) <= 10_000.0
-        return LazyVGrid(columns: [
-            GridItem(.flexible(), spacing: 10),
-            GridItem(.flexible(), spacing: 10)
-        ], spacing: 10) {
+        let gridCols = Array(repeating: GridItem(.flexible(), spacing: 10), count: columns)
+        return LazyVGrid(columns: gridCols, spacing: 10) {
             MetricTile(title: "物理内存", value: memGB, symbol: "memorychip.fill", color: Theme.accent)
             MetricTile(
                 title: h.pCores >= 0 && h.eCores >= 0 ? "CPU 核心 (P/E)" : "CPU 核心",
@@ -94,9 +161,7 @@ public struct HardwareMatrixView: View {
             DiagnosticKVRow(key: "Darwin Release", value: h.darwinRelease)
             Divider()
             VStack(alignment: .leading, spacing: 5) {
-                Text("kern.version")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text("kern.version").font(.caption).foregroundColor(.secondary)
                 CopyableCodeBlock(text: h.kernVersion)
             }
         }
@@ -142,9 +207,7 @@ public struct HardwareMatrixView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeaderView("底层探测 (bootargs / IOKit)", symbol: "wrench.and.screwdriver.fill", color: Theme.medium)
             VStack(alignment: .leading, spacing: 5) {
-                Text("kern.bootargs")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text("kern.bootargs").font(.caption).foregroundColor(.secondary)
                 CopyableCodeBlock(text: h.bootargsStatus)
             }
             Divider()
@@ -153,9 +216,7 @@ public struct HardwareMatrixView: View {
                 DiagnosticKVRow(key: "Apple 服务节点", value: "空 / 沙盒拦截", monospaced: false)
             } else {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Apple 服务节点")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text("Apple 服务节点").font(.caption).foregroundColor(.secondary)
                     CopyableCodeBlock(text: h.iokitServices.joined(separator: ", "))
                 }
             }
@@ -167,9 +228,7 @@ public struct HardwareMatrixView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeaderView("MobileGestalt (MGCopyAnswer)", symbol: "list.bullet.rectangle.fill", color: Theme.carrier, trailing: "\(h.mgAnswers.count) 键")
             if h.mgAnswers.isEmpty {
-                Text("沙盒未返回可读键")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                Text("沙盒未返回可读键").font(.subheadline).foregroundColor(.secondary)
             } else {
                 ForEach(h.mgAnswers.keys.sorted(), id: \.self) { k in
                     DiagnosticKVRow(key: k, value: h.mgAnswers[k] ?? "", copyable: true)

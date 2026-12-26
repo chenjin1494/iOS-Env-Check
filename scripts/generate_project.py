@@ -42,6 +42,7 @@ SWIFT_FILES = [
     "iOSEnvCheck/Detectors/AutomationDetector.swift",
     "iOSEnvCheck/Detectors/SelfIntegrityDetector.swift",
     "iOSEnvCheck/UI/Theme.swift",
+    "iOSEnvCheck/UI/iPadShellView.swift",
     "iOSEnvCheck/UI/ContentView.swift",
     "iOSEnvCheck/UI/OverviewView.swift",
     "iOSEnvCheck/UI/ChecksListView.swift",
