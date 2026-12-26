@@ -12,54 +12,64 @@ public struct OverviewView: View {
     public var body: some View {
         NavigationView {
             ScrollView {
-                VStack(spacing: 14) {
-                    if let r = coordinator.report {
-                        if coordinator.isScanning {
-                            Label("正在重扫，以下为上一批结果", systemImage: "arrow.triangle.2.circlepath")
-                                .font(.caption).foregroundColor(.secondary)
+                ZStack(alignment: .top) {
+                    ambientHeaderGlow
+                    VStack(spacing: 14) {
+                        if let r = coordinator.report {
+                            if coordinator.isScanning {
+                                scanningBanner
+                            }
+                            riskHeroCard(report: r)
+                            if let error = coordinator.exportError ?? shareMessage {
+                                errorBanner(error)
+                            }
+                            statsGrid(report: r)
+                            chainsSection(chains: r.chains)
+                            carrierBanner(carrier: r.carrier)
+                            coverageCard(r)
+                            topFindingsSection(results: r.results)
+                        } else {
+                            EmptyStateCard(
+                                symbol: "waveform.path.ecg",
+                                title: "正在检查本机环境…",
+                                subtitle: "正在执行 9 大类 101 项用户态与硬件一致性检测",
+                                showProgress: true
+                            )
+                            .padding(.top, 36)
                         }
-                        riskHeroCard(report: r)
-                        if let error = coordinator.exportError ?? shareMessage { Text(error).foregroundColor(.red) }
-                        coverageCard(r)
-                        statsGrid(report: r)
-                        carrierBanner(carrier: r.carrier)
-                        chainsSection(chains: r.chains)
-                        topFindingsSection(results: r.results)
-                    } else {
-                        VStack(spacing: 12) {
-                            ProgressView()
-                            Text("正在检查本机环境…")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 60)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
                 }
-                .padding()
             }
-            .background(Color(UIColor.systemGroupedBackground))
-            .navigationTitle("iOS Env Check")
+            .background(Theme.canvas.ignoresSafeArea())
+            .navigationTitle("EnvCheck")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button(action: {
+                    Button {
                         pendingScan = coordinator.report?.scanID
                         confirming = true
-                    }) {
+                    } label: {
                         Image(systemName: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
                     }
                     .disabled(!coordinator.canShare)
                     .accessibilityLabel("分享脱敏报告")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: { coordinator.runScan() }) {
+                    Button {
+                        coordinator.runScan()
+                    } label: {
                         if coordinator.isScanning {
                             ProgressView()
                         } else {
                             Image(systemName: "arrow.clockwise")
+                                .font(.subheadline.weight(.semibold))
                         }
                     }
                     .disabled(coordinator.isScanning)
+                    .accessibilityLabel("重新扫描")
                 }
             }
             .confirmationDialog("分享脱敏报告", isPresented: $confirming, titleVisibility: .visible) {
@@ -88,143 +98,284 @@ public struct OverviewView: View {
         .navigationViewStyle(.stack)
     }
 
-    private func coverageCard(_ r: EnvironmentReport) -> some View {
-        let c = r.coverage
-        let config = r.configuration
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("扫描批次 · \(r.scanID.uuidString.prefix(8))").font(.headline)
-            Text("\(config.networkEnabled ? "允许联网" : "离线") · \(config.allowsDebug ? "允许调试" : "检查调试") · \(config.strictBinding ? "绑定 " + config.bindingFields.joined(separator: "、") : "常规模式")")
-            if !c.sufficient {
-                Text("关键证据不完整，请结合缺失项和接口异常复核。").foregroundColor(.orange)
-                if !c.requiredGaps.isEmpty { Text(c.requiredGaps.joined(separator: "、")) }
-            }
-            if !c.validIDs { Text("检测目录存在缺失、重复或未知 ID").foregroundColor(.red) }
-            DisclosureGroup("共享采集耗时") {
-                ForEach(r.sharedProbeUs.keys.sorted(), id: \.self) { key in
-                    HStack {
-                        Text(key)
-                        Spacer()
-                        Text("\(r.sharedProbeUs[key] ?? 0) μs").monospacedDigit()
-                    }
-                }
-            }
+    private var ambientHeaderGlow: some View {
+        let tint = coordinator.report.map { Theme.color(for: $0.riskLevel) } ?? Theme.accent
+        return RadialGradient(
+            colors: [tint.opacity(0.14), tint.opacity(0.0)],
+            center: .top,
+            startRadius: 10,
+            endRadius: 260
+        )
+        .frame(height: 220)
+        .allowsHitTesting(false)
+    }
+
+    private var scanningBanner: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .scaleEffect(0.8)
+            Text("正在重扫，以下为上一批结果")
+                .font(.caption.weight(.medium))
+                .foregroundColor(.secondary)
+            Spacer()
         }
-        .font(.caption)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .diagnosticCard()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.card)
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.7))
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(Theme.high)
+            Text(message)
+                .font(.caption)
+                .foregroundColor(Theme.high)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+        }
+        .padding(12)
+        .background(Theme.high.opacity(0.10))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Theme.high.opacity(0.24), lineWidth: 0.8)
+        )
     }
 
     private func riskHeroCard(report: EnvironmentReport) -> some View {
         let color = Theme.color(for: report.riskLevel)
-        return HStack(spacing: 18) {
-            ZStack {
-                Circle()
-                    .stroke(color.opacity(0.18), lineWidth: 10)
-                Circle()
-                    .trim(from: 0, to: max(0.03, CGFloat(report.totalScore) / 100.0))
-                    .stroke(color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 0) {
-                    Text("\(report.totalScore)")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundColor(color)
-                    Text("/100")
+        let isSigned = report.results.contains(where: { $0.id == "SELF-03" && $0.status == .clean })
+        return VStack(spacing: 14) {
+            HStack(spacing: 18) {
+                RingGauge(score: report.totalScore, color: color, size: 92)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 7) {
+                        Image(systemName: Theme.symbol(for: report.riskLevel))
+                            .font(.subheadline.weight(.bold))
+                            .foregroundColor(color)
+                        Text(report.riskLevel.rawValue)
+                            .font(.title2.weight(.bold))
+                            .foregroundColor(color)
+                    }
+
+                    HStack(spacing: 6) {
+                        BadgeView(
+                            text: isSigned ? "SEP 已签" : "报告未签",
+                            color: isSigned ? Theme.teal : .secondary,
+                            icon: isSigned ? "signature" : "xmark.circle"
+                        )
+                        BadgeView(
+                            text: "\(report.hitCount) 异常",
+                            color: report.hitCount > 0 ? Theme.high : Theme.safe,
+                            icon: report.hitCount > 0 ? "bolt.fill" : "checkmark"
+                        )
+                    }
+
+                    Text("有效完成 \(report.coverage.completed) / \(report.coverage.expected) 项")
+                        .font(.footnote.weight(.medium))
+                        .foregroundColor(.secondary)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 0)
+            }
+
+            Divider()
+                .opacity(0.6)
+
+            HStack {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.grid.3x3.fill")
                         .font(.caption2)
                         .foregroundColor(.secondary)
+                    Text(report.completionBitmapHex)
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
                 }
-            }
-            .frame(width: 88, height: 88)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(report.riskLevel.rawValue)
-                        .font(.title2.bold())
-                        .foregroundColor(color)
-                    if report.results.contains(where: { $0.id == "SELF-03" && $0.status == .clean }) {
-                        BadgeView(text: "报告已签", color: .teal)
-                    } else { BadgeView(text: "报告未签", color: .secondary) }
-                }
-                Text("有效完成 \(report.coverage.completed)/\(report.coverage.expected) · 命中 \(report.hitCount) 项")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                Text("完成位图 · \(report.completionBitmapHex)")
-                    .font(.caption2.monospaced())
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                Text(report.generatedAtISO)
-                    .font(.caption2)
+                Spacer()
+                Text(shortTimestamp(report.generatedAtISO))
+                    .font(.caption2.monospacedDigit())
                     .foregroundColor(.secondary)
             }
-            Spacer(minLength: 0)
         }
-        .diagnosticCard()
+        .diagnosticCard(tint: color, padding: 16)
     }
 
     private func statsGrid(report: EnvironmentReport) -> some View {
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-            miniStat(title: "严重异常", value: "\(report.criticalHitCount)", color: report.criticalHitCount > 0 ? .red : .green)
-            miniStat(title: "强异常", value: "\(report.strongHitCount)", color: report.strongHitCount > 0 ? .orange : .green)
-            miniStat(title: "接口错误", value: "\(report.coverage.failed)", color: .orange)
-            miniStat(title: "未完成项", value: "\(report.coverage.skipped)", color: .secondary)
+        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        return LazyVGrid(columns: columns, spacing: 10) {
+            MetricTile(
+                title: "严重异常",
+                value: "\(report.criticalHitCount)",
+                symbol: "flame.fill",
+                color: report.criticalHitCount > 0 ? Theme.high : Theme.safe
+            )
+            MetricTile(
+                title: "强异常",
+                value: "\(report.strongHitCount)",
+                symbol: "exclamationmark.triangle.fill",
+                color: report.strongHitCount > 0 ? Theme.strong : Theme.safe
+            )
+            MetricTile(
+                title: "接口错误",
+                value: "\(report.coverage.failed)",
+                symbol: "bolt.slash.fill",
+                color: report.coverage.failed > 0 ? Theme.medium : Theme.teal
+            )
+            MetricTile(
+                title: "未完成/跳过",
+                value: "\(report.coverage.skipped)",
+                symbol: "clock.badge.questionmark",
+                color: report.coverage.skipped > 0 ? .secondary : Theme.safe
+            )
         }
     }
 
-    private func miniStat(title: String, value: String, color: Color) -> some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.title3.bold().monospacedDigit())
-                .foregroundColor(color)
-            Text(title)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(Color(UIColor.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func carrierBanner(carrier: CarrierProfile) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("App 自身载体", systemImage: "doc.badge.gearshape")
-                    .font(.headline)
-                Spacer()
-                BadgeView(text: carrier.signingMode, color: carrier.hasTrollStoreMarker ? .orange : .purple)
+    private func chainsSection(chains: [ChainAssessment]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeaderView("五链一致性评估", symbol: "point.3.connected.trianglepath.dotted", color: Theme.accent, trailing: "5 链")
+            VStack(spacing: 10) {
+                ForEach(chains) { c in
+                    let col = Theme.color(for: c.status)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(c.name)
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            BadgeView(text: "\(c.status.rawValue) · \(c.score)", color: col)
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(col.opacity(0.14))
+                                Capsule()
+                                    .fill(Theme.gradient(for: col))
+                                    .frame(width: c.score == 0 ? 0 : max(6, geo.size.width * CGFloat(c.score) / 100.0))
+                                    .animation(.spring(response: 0.55, dampingFraction: 0.82), value: c.score)
+                            }
+                        }
+                        .frame(height: 7)
+                        Text(c.note)
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(11)
+                    .background(Theme.elevated.opacity(0.55))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
             }
-            Text("TeamID: \(carrier.teamID.isEmpty ? "无" : carrier.teamID)  ·  cryptid: \(carrier.cryptID)  ·  Manifest: \(carrier.goldenManifestLoaded ? (carrier.goldenManifestMatched ? "匹配" : "未完全核验") : "未加载")")
-                .font(.caption)
-                .foregroundColor(.secondary)
         }
         .diagnosticCard()
     }
 
-    private func chainsSection(chains: [ChainAssessment]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("五链一致性评估")
-                .font(.headline)
-            ForEach(chains) { c in
-                let col = Theme.color(for: c.status)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(c.name)
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        BadgeView(text: "\(c.status.rawValue) \(c.score)", color: col)
-                    }
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(col.opacity(0.15))
-                            Capsule().fill(col).frame(width: max(4, geo.size.width * CGFloat(c.score) / 100.0))
-                        }
-                    }
-                    .frame(height: 6)
-                    Text(c.note)
+    private func carrierBanner(carrier: CarrierProfile) -> some View {
+        let modeColor = carrier.hasTrollStoreMarker ? Theme.medium : Theme.carrier
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconChip(symbol: "shippingbox.fill", color: modeColor, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("App 自身安装载体")
+                        .font(.subheadline.weight(.bold))
+                    Text("独立于设备环境异常统计")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
-                .padding(.vertical, 2)
+                Spacer()
+                BadgeView(text: carrier.signingMode, color: modeColor)
+            }
+            HStack(spacing: 8) {
+                carrierChip(label: "Team", value: carrier.teamID.isEmpty ? "无" : carrier.teamID)
+                carrierChip(label: "cryptid", value: "\(carrier.cryptID)")
+                carrierChip(
+                    label: "Manifest",
+                    value: carrier.goldenManifestLoaded ? (carrier.goldenManifestMatched ? "匹配" : "待核验") : "未加载"
+                )
+            }
+        }
+        .diagnosticCard()
+    }
+
+    private func carrierChip(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(.secondary)
+            Text(value)
+                .font(.system(.caption, design: .monospaced).weight(.semibold))
+                .foregroundColor(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(Theme.elevated.opacity(0.65))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func coverageCard(_ r: EnvironmentReport) -> some View {
+        let c = r.coverage
+        let config = r.configuration
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeaderView(
+                "扫描批次 · \(r.scanID.uuidString.prefix(8))",
+                symbol: "waveform.path.ecg.rectangle",
+                color: Theme.teal
+            )
+            HStack(spacing: 6) {
+                BadgeView(text: config.networkEnabled ? "允许联网" : "离线模式", color: config.networkEnabled ? Theme.accent : .secondary, icon: config.networkEnabled ? "network" : "wifi.slash")
+                BadgeView(text: config.allowsDebug ? "允许调试" : "检查调试", color: config.allowsDebug ? Theme.medium : Theme.safe)
+                BadgeView(text: config.strictBinding ? "严格绑定" : "常规模式", color: config.strictBinding ? Theme.carrier : .secondary)
+            }
+            if config.strictBinding && !config.bindingFields.isEmpty {
+                Text("绑定字段：" + config.bindingFields.joined(separator: "、"))
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            if !c.sufficient {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("关键证据不完整，请结合缺失项和接口异常复核", systemImage: "exclamationmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Theme.medium)
+                    if !c.requiredGaps.isEmpty {
+                        Text(c.requiredGaps.joined(separator: "、"))
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.medium.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            if !c.validIDs {
+                Text("检测目录存在缺失、重复或未知 ID")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(Theme.high)
+            }
+            DisclosureGroup {
+                VStack(spacing: 5) {
+                    ForEach(r.sharedProbeUs.keys.sorted(), id: \.self) { key in
+                        HStack {
+                            Text(key)
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text("\(r.sharedProbeUs[key] ?? 0) μs")
+                                .font(.system(.caption2, design: .monospaced))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+                .padding(.top, 6)
+            } label: {
+                Text("共享采集耗时 (\(r.sharedProbeUs.count) 组)")
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
             }
         }
         .diagnosticCard()
@@ -234,54 +385,72 @@ public struct OverviewView: View {
         let hits = results
             .filter { $0.status == .hit }
             .sorted { ($0.strength.rawValue, $0.score) > ($1.strength.rawValue, $1.score) }
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("命中异常摘要")
-                    .font(.headline)
-                Spacer()
-                Text("\(hits.count) 项")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeaderView("命中异常摘要", symbol: "exclamationmark.shield.fill", color: hits.isEmpty ? Theme.safe : Theme.high, trailing: "\(hits.count) 项")
             if hits.isEmpty {
-                Text("已有结果中未发现异常，请同时查看覆盖率。")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .padding(.vertical, 6)
+                HStack(spacing: 10) {
+                    IconChip(symbol: "checkmark.circle.fill", color: Theme.safe, size: 32)
+                    Text("已有结果中未发现异常，请同时留意覆盖率。")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                .padding(.vertical, 4)
             } else {
-                ForEach(hits.prefix(12)) { item in
-                    NavigationLink(destination: CheckDetailView(result: item)) {
-                        HStack(alignment: .top, spacing: 10) {
-                            Circle()
-                                .fill(Theme.color(for: item.strength))
-                                .frame(width: 8, height: 8)
-                                .padding(.top, 6)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack {
-                                    Text(item.id)
-                                        .font(.caption.monospaced().bold())
-                                        .foregroundColor(.primary)
-                                    Text(item.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundColor(.primary)
-                                        .lineLimit(1)
+                VStack(spacing: 0) {
+                    ForEach(Array(hits.prefix(12).enumerated()), id: \.element.id) { idx, item in
+                        NavigationLink(destination: CheckDetailView(result: item)) {
+                            HStack(alignment: .top, spacing: 10) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Theme.color(for: item.strength))
+                                    .frame(width: 4, height: 36)
+                                    .padding(.top, 2)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(item.id)
+                                            .font(.system(.caption2, design: .monospaced).weight(.bold))
+                                            .foregroundColor(Theme.color(for: item.strength))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Theme.color(for: item.strength).opacity(0.12))
+                                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                        Text(item.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.primary)
+                                            .lineLimit(1)
+                                    }
+                                    Text(item.summary)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
                                 }
-                                Text(item.summary)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(2)
+                                Spacer(minLength: 4)
+                                VStack(alignment: .trailing, spacing: 6) {
+                                    BadgeView(text: item.strength.displayName, color: Theme.color(for: item.strength))
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundColor(Color(UIColor.tertiaryLabel))
+                                }
                             }
-                            Spacer()
-                            BadgeView(text: item.strength.displayName, color: Theme.color(for: item.strength))
+                            .padding(.vertical, 10)
                         }
-                    }
-                    if item.id != hits.prefix(12).last?.id {
-                        Divider()
+                        .buttonStyle(.plain)
+                        if idx < min(hits.count, 12) - 1 {
+                            Divider().padding(.leading, 14)
+                        }
                     }
                 }
             }
         }
         .diagnosticCard()
+    }
+
+    private func shortTimestamp(_ iso: String) -> String {
+        if let range = iso.range(of: "T") {
+            let tail = iso[range.upperBound...].replacingOccurrences(of: "Z", with: "")
+            return String(iso[..<range.lowerBound]) + " " + String(tail.prefix(8))
+        }
+        return iso
     }
 }
 

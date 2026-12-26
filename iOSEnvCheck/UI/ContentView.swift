@@ -3,13 +3,15 @@ import SwiftUI
 public struct ContentView: View {
     @StateObject private var coordinator = ScanCoordinator.shared
 
-    public init() {}
+    public init() {
+        Theme.configureAppearance()
+    }
 
     public var body: some View {
         TabView {
             OverviewView(coordinator: coordinator)
                 .tabItem {
-                    Label("总览", systemImage: "shield.lefthalf.filled")
+                    Label("总览", systemImage: "gauge.medium")
                 }
 
             ChecksListView(coordinator: coordinator)
@@ -19,7 +21,7 @@ public struct ContentView: View {
 
             CarrierView(coordinator: coordinator)
                 .tabItem {
-                    Label("载体", systemImage: "doc.badge.gearshape")
+                    Label("载体", systemImage: "shippingbox")
                 }
 
             HardwareMatrixView(coordinator: coordinator)
@@ -29,9 +31,10 @@ public struct ContentView: View {
 
             ToolsView(coordinator: coordinator)
                 .tabItem {
-                    Label("工具", systemImage: "wrench.and.screwdriver")
+                    Label("工具", systemImage: "slider.horizontal.3")
                 }
         }
+        .tint(Theme.accent)
         .onAppear {
             InteractionMonitor.shared.markScreenAppeared()
         }

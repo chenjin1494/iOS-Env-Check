@@ -5,69 +5,215 @@ public struct CarrierView: View {
 
     public var body: some View {
         NavigationView {
-            List {
-                if let c = coordinator.report?.carrier {
-                    Section("签名载体概要") {
-                        row("签名模式", c.signingMode)
-                        row("Bundle ID", c.bundleIdentifier)
-                        row("Team ID", c.teamID.isEmpty ? "无" : c.teamID)
-                        row("LaunchServices 类型", c.launchServicesAppType)
-                        row("TrollStore 标记", c.hasTrollStoreMarker ? c.trollStoreMarkerName : "无")
-                        row("CMS SignerInfo 数", "\(c.cmsSignerCount)")
-                        row("cryptid (磁盘)", "\(c.cryptID)")
-                        row("收据文件", c.appReceiptKind)
-                    }
-                    Section("CodeSignature 与哈希") {
-                        row("csops 状态值", c.codeSignStatusHex)
-                        row("状态标志位", c.codeSignFlags.isEmpty ? "无" : c.codeSignFlags.joined(separator: ", "))
-                        row("CDHash (磁盘)", c.cdHashDisk.isEmpty ? "无" : c.cdHashDisk)
-                        row("CDHash (内核)", c.cdHashKernel.isEmpty ? "无" : c.cdHashKernel)
-                        row("Golden Manifest", c.goldenManifestLoaded ? (c.goldenManifestMatched ? "已加载且匹配" : "未完全核验") : "未内置")
-                    }
-                    Section("基线明细") {
-                        ForEach(c.baselineChecks.keys.sorted(), id: \.self) { key in
-                            row(key, c.baselineChecks[key]?.displayName ?? "未执行")
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let c = coordinator.report?.carrier {
+                        heroCard(c)
+                        summaryMetrics(c)
+                        identityCard(c)
+                        codeSignCard(c)
+                        if !c.baselineChecks.isEmpty {
+                            baselineCard(c)
                         }
+                        provisionCard(c)
+                        entitlementsCard(c)
+                        bundlePathCard(c)
+                    } else {
+                        EmptyStateCard(
+                            symbol: "shippingbox",
+                            title: "尚未完成扫描",
+                            subtitle: "完成扫描后将展示当前 App 自身签名载体与权限详情",
+                            showProgress: coordinator.isScanning
+                        )
+                        .padding(.top, 36)
                     }
-                    Section("embedded.mobileprovision") {
-                        row("是否存在", c.hasMobileProvision ? "是" : "否")
-                        if c.hasMobileProvision {
-                            row("描述文件名", c.provisionName)
-                            row("过期时间", c.provisionExpiration)
-                            row("企业全设备签", c.provisionsAllDevices ? "是" : "否")
-                            row("授权设备数", "\(c.provisionedDeviceCount)")
-                        }
-                    }
-                    Section("内核实际生效 Entitlements (\(c.entitlements.count))") {
-                        if c.entitlements.isEmpty {
-                            Text("未读取到有效 Entitlements").foregroundColor(.secondary)
-                        } else {
-                            ForEach(c.entitlements, id: \.self) { e in
-                                Text(e)
-                                    .font(.caption.monospaced())
-                                    .textSelection(.enabled)
-                            }
-                        }
-                    }
-                    Section("Bundle 路径") {
-                        Text(c.bundlePath)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                    }
-                } else {
-                    Text("尚未完成扫描").foregroundColor(.secondary)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
+            .background(Theme.canvas.ignoresSafeArea())
             .navigationTitle("App 载体信息")
         }
         .navigationViewStyle(.stack)
     }
 
-    private func row(_ k: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(k).font(.caption).foregroundColor(.secondary)
-            Text(v).font(.footnote.monospaced()).textSelection(.enabled)
+    private func heroCard(_ c: CarrierProfile) -> some View {
+        let color = c.hasTrollStoreMarker ? Theme.medium : Theme.carrier
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                IconChip(
+                    symbol: c.hasTrollStoreMarker ? "shippingbox.and.arrow.backward.fill" : "shippingbox.fill",
+                    color: color,
+                    size: 44
+                )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(c.signingMode)
+                        .font(.title3.weight(.bold))
+                        .foregroundColor(.primary)
+                    Text(c.bundleIdentifier.isEmpty ? "—" : c.bundleIdentifier)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            HStack(spacing: 6) {
+                BadgeView(
+                    text: c.hasTrollStoreMarker ? "标记: \(c.trollStoreMarkerName)" : "无 TrollStore 标记",
+                    color: c.hasTrollStoreMarker ? Theme.medium : Theme.safe
+                )
+                BadgeView(
+                    text: c.goldenManifestLoaded ? (c.goldenManifestMatched ? "基线匹配" : "基线待核验") : "无内置基线",
+                    color: c.goldenManifestLoaded ? (c.goldenManifestMatched ? Theme.safe : Theme.medium) : .secondary
+                )
+            }
         }
-        .padding(.vertical, 1)
+        .diagnosticCard(tint: color)
+    }
+
+    private func summaryMetrics(_ c: CarrierProfile) -> some View {
+        LazyVGrid(columns: [
+            GridItem(.flexible(), spacing: 10),
+            GridItem(.flexible(), spacing: 10),
+            GridItem(.flexible(), spacing: 10)
+        ], spacing: 10) {
+            MetricTile(title: "CMS Signer", value: "\(c.cmsSignerCount)", symbol: "signature", color: c.cmsSignerCount > 1 ? Theme.medium : Theme.accent)
+            MetricTile(title: "cryptid", value: "\(c.cryptID)", symbol: "lock.doc.fill", color: Theme.teal)
+            MetricTile(title: "Entitlement", value: "\(c.entitlements.count)", symbol: "key.fill", color: Theme.carrier)
+        }
+    }
+
+    private func identityCard(_ c: CarrierProfile) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeaderView("签名载体概要", symbol: "doc.text.magnifyingglass", color: Theme.carrier)
+            DiagnosticKVRow(key: "签名模式", value: c.signingMode)
+            Divider()
+            DiagnosticKVRow(key: "Bundle ID", value: c.bundleIdentifier, copyable: true)
+            Divider()
+            DiagnosticKVRow(key: "Team ID", value: c.teamID.isEmpty ? "无" : c.teamID, copyable: !c.teamID.isEmpty)
+            Divider()
+            DiagnosticKVRow(key: "LaunchServices 类型", value: c.launchServicesAppType)
+            Divider()
+            DiagnosticKVRow(key: "TrollStore 标记", value: c.hasTrollStoreMarker ? c.trollStoreMarkerName : "无")
+            Divider()
+            DiagnosticKVRow(key: "收据文件", value: c.appReceiptKind)
+        }
+        .diagnosticCard()
+    }
+
+    private func codeSignCard(_ c: CarrierProfile) -> some View {
+        let hashesMatch = !c.cdHashDisk.isEmpty && !c.cdHashKernel.isEmpty &&
+            c.cdHashDisk.lowercased() == c.cdHashKernel.lowercased()
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeaderView(
+                "CodeSignature 与哈希",
+                symbol: "checkmark.seal.fill",
+                color: hashesMatch ? Theme.safe : Theme.accent
+            )
+            DiagnosticKVRow(key: "csops 状态值", value: c.codeSignStatusHex, copyable: true)
+            if !c.codeSignFlags.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(c.codeSignFlags, id: \.self) { flag in
+                            let warn = flag == "CS_DEBUGGED" || flag == "CS_PLATFORM_BINARY" || flag == "CS_INVALID_ALLOWED"
+                            BadgeView(text: flag, color: warn ? Theme.medium : Theme.teal)
+                        }
+                    }
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 5) {
+                Text("CDHash (磁盘)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                CopyableCodeBlock(text: c.cdHashDisk)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("CDHash (内核)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    if hashesMatch {
+                        BadgeView(text: "一致", color: Theme.safe, icon: "checkmark")
+                    }
+                }
+                CopyableCodeBlock(text: c.cdHashKernel)
+            }
+            Divider()
+            DiagnosticKVRow(
+                key: "Golden Manifest",
+                value: c.goldenManifestLoaded ? (c.goldenManifestMatched ? "已加载且匹配" : "未完全核验") : "未内置",
+                monospaced: false
+            )
+        }
+        .diagnosticCard()
+    }
+
+    private func baselineCard(_ c: CarrierProfile) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeaderView("基线明细", symbol: "checklist.checked", color: Theme.teal, trailing: "\(c.baselineChecks.count) 项")
+            ForEach(c.baselineChecks.keys.sorted(), id: \.self) { key in
+                let st = c.baselineChecks[key] ?? .notRun
+                HStack {
+                    Text(key)
+                        .font(.system(.footnote, design: .monospaced))
+                    Spacer()
+                    BadgeView(text: st.displayName, color: Theme.color(for: st))
+                }
+                if key != c.baselineChecks.keys.sorted().last {
+                    Divider().opacity(0.6)
+                }
+            }
+        }
+        .diagnosticCard()
+    }
+
+    private func provisionCard(_ c: CarrierProfile) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeaderView("embedded.mobileprovision", symbol: "person.badge.key.fill", color: Theme.indigo)
+            DiagnosticKVRow(key: "是否存在", value: c.hasMobileProvision ? "是" : "否", monospaced: false)
+            if c.hasMobileProvision {
+                Divider()
+                DiagnosticKVRow(key: "描述文件名", value: c.provisionName, monospaced: false)
+                Divider()
+                DiagnosticKVRow(key: "过期时间", value: c.provisionExpiration)
+                Divider()
+                DiagnosticKVRow(key: "企业全设备签", value: c.provisionsAllDevices ? "是" : "否", monospaced: false)
+                Divider()
+                DiagnosticKVRow(key: "授权设备数", value: "\(c.provisionedDeviceCount)")
+            }
+        }
+        .diagnosticCard()
+    }
+
+    private func entitlementsCard(_ c: CarrierProfile) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeaderView("内核实际生效 Entitlements", symbol: "key.fill", color: Theme.carrier, trailing: "\(c.entitlements.count) 项")
+            if c.entitlements.isEmpty {
+                Text("未读取到有效 Entitlements")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(c.entitlements, id: \.self) { e in
+                    Text(e)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Theme.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
+        }
+        .diagnosticCard()
+    }
+
+    private func bundlePathCard(_ c: CarrierProfile) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeaderView("Bundle 路径", symbol: "folder.fill", color: .secondary)
+            CopyableCodeBlock(text: c.bundlePath)
+        }
+        .diagnosticCard()
     }
 }
