@@ -218,9 +218,10 @@ public enum JailbreakDetector {
             if config.allowDebugEnvironment && (e.hasPrefix("OS_ACTIVITY_DT_MODE=") || e.hasPrefix("__XCODE_")) {
                 return false
             }
-            return e.contains("DYLD_") || e.contains("JB") || e.contains("ROOTHIDE") ||
-                e.contains("_MSSafeMode") || e.contains("_SafeMode") || e.contains("THEOS") ||
-                e.contains("PROCURSUS") || e.hasPrefix("SSH_") || e.hasPrefix("PATH=")
+            return e.hasPrefix("DYLD_") || e.hasPrefix("JB_ROOT_PATH=") || e.hasPrefix("JBROOT=") ||
+                e.hasPrefix("ROOTHIDE=") || e.hasPrefix("_MSSafeMode=") || e.hasPrefix("_SafeMode=") ||
+                e.hasPrefix("THEOS=") || e.hasPrefix("PROCURSUS=") || e.hasPrefix("SSH_") ||
+                (e.hasPrefix("PATH=") && (e.contains("/var/jb") || e.contains("/procursus")))
         }
         let hasDyldInsert = filtered.contains { $0.hasPrefix("DYLD_INSERT_LIBRARIES=") }
         return CheckResult(

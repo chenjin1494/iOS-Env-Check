@@ -18,12 +18,19 @@
 		71DDE0BC31FE4816C35549A7 /* Obfuscation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E11AFB3EEA1C4B634C6CBC8 /* Obfuscation.swift */; };
 		0F72182214C12822FBF1DD54 /* GoldenManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E4EF1933C2B35AB972F239 /* GoldenManifest.swift */; };
 		463FC393B7685321A6D20E1A /* DeviceSpecs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857C922A9F7680DAA3946847 /* DeviceSpecs.swift */; };
+		09216E7FDF7F7E0DFAC0AFFE /* CatalogPins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88669F5704A5F2FC1D0959A5 /* CatalogPins.swift */; };
+		86554581FA7176E0FEF679C1 /* DeviceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 929DCDC370AE62F109153D5C /* DeviceHistory.swift */; };
+		19DC5EA2BBD542C5CE822C57 /* AppAttestation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA741852BE6EAFD6829BB7FB /* AppAttestation.swift */; };
+		F1114F3F0802E4C2EBADD2EE /* TrustEvidence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C923BB2D84BD5141662748A2 /* TrustEvidence.swift */; };
 		4354BA614610690F4B5A0EBC /* ScoringEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20A890612B5C576A98D62CC /* ScoringEngine.swift */; };
 		9E656859FA5973A6F5D2687B /* InteractionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7DA3DCE6516FB82E0527BC1 /* InteractionMonitor.swift */; };
 		4CD55DAAD64CB9576DA64262 /* ReportExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D4810FB4EB9A6F62230EAB /* ReportExporter.swift */; };
 		F9D975F6F0087636FD389188 /* ScanCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9182D61BA30C51A1F5A4097D /* ScanCoordinator.swift */; };
 		5BFC89C7F5DE28F92AF5A4AB /* JailbreakDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F0CA1829241316C0627CF03 /* JailbreakDetector.swift */; };
 		F5F1C430D544F91FBC1009B8 /* HardwareDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE92363B979142FBCFD9AA7 /* HardwareDetector.swift */; };
+		4BD069B85F62285C225900B2 /* FactoryChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8A073C4EA9F34AD1AA3A65 /* FactoryChecks.swift */; };
+		7B6498B1F0669E336B3AC1A6 /* FirmwareChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70EBB899199F11D745FFD836 /* FirmwareChecks.swift */; };
+		1CF71BD5F6D7259E600F081E /* DeviceHistoryDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF517C7097B9F015CA9514D5 /* DeviceHistoryDetector.swift */; };
 		5DCF744BF88F52536EFEFD75 /* RuntimeDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08F411B66D600D08003805D6 /* RuntimeDetector.swift */; };
 		CACF53AD03E1FE17ACB08C7D /* TrollStoreDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A2B49C742A6ECA831256EC /* TrollStoreDetector.swift */; };
 		DAB20ADF40135AFB87A81A23 /* OSIntegrityDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4698C3520D12DD9B358D6A1 /* OSIntegrityDetector.swift */; };
@@ -38,6 +45,7 @@
 		9D52D45A76E3B72A148234CF /* ChecksListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 211AAE555859A45211F888C3 /* ChecksListView.swift */; };
 		A9C037A4BB3FA072828EAD82 /* CarrierView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE00C0F5740D91FD6A96A14 /* CarrierView.swift */; };
 		578273CF805B94067C372645 /* HardwareMatrixView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F89AC6946FB878E1C97512F /* HardwareMatrixView.swift */; };
+		75423DB0293A42841519702D /* DeviceCatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78A92D4B03CEAAEA0591036D /* DeviceCatalogView.swift */; };
 		2F0069C7A4B485333EADAA39 /* ToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372DDBE87571D58F8767E0A9 /* ToolsView.swift */; };
 		05FC06AF7FC9098DFA0D8F83 /* NativeSyscalls.c in Sources */ = {isa = PBXBuildFile; fileRef = 196FD1EFB589A65EB5238C38 /* NativeSyscalls.c */; };
 		35A3FF0904577F03D9641A83 /* NativeMachO.c in Sources */ = {isa = PBXBuildFile; fileRef = 35FE8DF61545BC557FF995AF /* NativeMachO.c */; };
@@ -45,6 +53,9 @@
 		6AC1AC66E9D67A1E5216712A /* NativeHardware.c in Sources */ = {isa = PBXBuildFile; fileRef = 609BE53161FA91713338DF54 /* NativeHardware.c */; };
 		BB72A0B90B4A7BC96D175B92 /* NativeNetwork.c in Sources */ = {isa = PBXBuildFile; fileRef = 82660C0D95BFB4224D6E620A /* NativeNetwork.c */; };
 		86236C2F906617737EEFCDD6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A96546966E28A4E21142BF56 /* Assets.xcassets */; };
+		39EC41979D226697C3EAFFC5 /* DeviceCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = A5BD7E359F5AF97C78B5D4EB /* DeviceCatalog.json */; };
+		DA8FBDD5FBC30AB60A9449DB /* FirmwareCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = E71FE80AA79D64BED0A1C496 /* FirmwareCatalog.json */; };
+		250781170A7B6E5F66CA49B2 /* AppleDB-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6F874A24802CBF20383FEA26 /* AppleDB-LICENSE.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -59,12 +70,19 @@
 		2E11AFB3EEA1C4B634C6CBC8 /* Obfuscation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Obfuscation.swift; sourceTree = "<group>"; };
 		90E4EF1933C2B35AB972F239 /* GoldenManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoldenManifest.swift; sourceTree = "<group>"; };
 		857C922A9F7680DAA3946847 /* DeviceSpecs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSpecs.swift; sourceTree = "<group>"; };
+		88669F5704A5F2FC1D0959A5 /* CatalogPins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogPins.swift; sourceTree = "<group>"; };
+		929DCDC370AE62F109153D5C /* DeviceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceHistory.swift; sourceTree = "<group>"; };
+		DA741852BE6EAFD6829BB7FB /* AppAttestation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestation.swift; sourceTree = "<group>"; };
+		C923BB2D84BD5141662748A2 /* TrustEvidence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrustEvidence.swift; sourceTree = "<group>"; };
 		A20A890612B5C576A98D62CC /* ScoringEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoringEngine.swift; sourceTree = "<group>"; };
 		F7DA3DCE6516FB82E0527BC1 /* InteractionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractionMonitor.swift; sourceTree = "<group>"; };
 		C1D4810FB4EB9A6F62230EAB /* ReportExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportExporter.swift; sourceTree = "<group>"; };
 		9182D61BA30C51A1F5A4097D /* ScanCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanCoordinator.swift; sourceTree = "<group>"; };
 		7F0CA1829241316C0627CF03 /* JailbreakDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JailbreakDetector.swift; sourceTree = "<group>"; };
 		FCE92363B979142FBCFD9AA7 /* HardwareDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareDetector.swift; sourceTree = "<group>"; };
+		1A8A073C4EA9F34AD1AA3A65 /* FactoryChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FactoryChecks.swift; sourceTree = "<group>"; };
+		70EBB899199F11D745FFD836 /* FirmwareChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareChecks.swift; sourceTree = "<group>"; };
+		CF517C7097B9F015CA9514D5 /* DeviceHistoryDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceHistoryDetector.swift; sourceTree = "<group>"; };
 		08F411B66D600D08003805D6 /* RuntimeDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeDetector.swift; sourceTree = "<group>"; };
 		52A2B49C742A6ECA831256EC /* TrollStoreDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrollStoreDetector.swift; sourceTree = "<group>"; };
 		A4698C3520D12DD9B358D6A1 /* OSIntegrityDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OSIntegrityDetector.swift; sourceTree = "<group>"; };
@@ -79,6 +97,7 @@
 		211AAE555859A45211F888C3 /* ChecksListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecksListView.swift; sourceTree = "<group>"; };
 		7CE00C0F5740D91FD6A96A14 /* CarrierView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarrierView.swift; sourceTree = "<group>"; };
 		6F89AC6946FB878E1C97512F /* HardwareMatrixView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareMatrixView.swift; sourceTree = "<group>"; };
+		78A92D4B03CEAAEA0591036D /* DeviceCatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCatalogView.swift; sourceTree = "<group>"; };
 		372DDBE87571D58F8767E0A9 /* ToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolsView.swift; sourceTree = "<group>"; };
 		196FD1EFB589A65EB5238C38 /* NativeSyscalls.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = NativeSyscalls.c; sourceTree = "<group>"; };
 		35FE8DF61545BC557FF995AF /* NativeMachO.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = NativeMachO.c; sourceTree = "<group>"; };
@@ -89,6 +108,9 @@
 		A0581A4C94D6530830C89D25 /* NativeJSONBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NativeJSONBuffer.h; sourceTree = "<group>"; };
 		AA86CCACBCCBBBC9C97B6551 /* iOSEnvCheck-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = iOSEnvCheck-Bridging-Header.h; sourceTree = "<group>"; };
 		A96546966E28A4E21142BF56 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A5BD7E359F5AF97C78B5D4EB /* DeviceCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = DeviceCatalog.json; sourceTree = "<group>"; };
+		E71FE80AA79D64BED0A1C496 /* FirmwareCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FirmwareCatalog.json; sourceTree = "<group>"; };
+		6F874A24802CBF20383FEA26 /* AppleDB-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = AppleDB-LICENSE.txt; sourceTree = "<group>"; };
 		3B2F773CEFAC469B9C301B09 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		27E8358B9D62DE4762E12E8C /* iOSEnvCheck.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iOSEnvCheck.entitlements; sourceTree = "<group>"; };
 		CFDDCFF748384225ABB369D9 /* iOSEnvCheck.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iOSEnvCheck.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -105,6 +127,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		03FB8A2E8D2C059253BA67BD /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A5BD7E359F5AF97C78B5D4EB /* DeviceCatalog.json */,
+				E71FE80AA79D64BED0A1C496 /* FirmwareCatalog.json */,
+				6F874A24802CBF20383FEA26 /* AppleDB-LICENSE.txt */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		4ED5B556502CBDA5CB771792 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -126,6 +158,10 @@
 				2E11AFB3EEA1C4B634C6CBC8 /* Obfuscation.swift */,
 				90E4EF1933C2B35AB972F239 /* GoldenManifest.swift */,
 				857C922A9F7680DAA3946847 /* DeviceSpecs.swift */,
+				88669F5704A5F2FC1D0959A5 /* CatalogPins.swift */,
+				929DCDC370AE62F109153D5C /* DeviceHistory.swift */,
+				DA741852BE6EAFD6829BB7FB /* AppAttestation.swift */,
+				C923BB2D84BD5141662748A2 /* TrustEvidence.swift */,
 				A20A890612B5C576A98D62CC /* ScoringEngine.swift */,
 				F7DA3DCE6516FB82E0527BC1 /* InteractionMonitor.swift */,
 				C1D4810FB4EB9A6F62230EAB /* ReportExporter.swift */,
@@ -139,6 +175,9 @@
 			children = (
 				7F0CA1829241316C0627CF03 /* JailbreakDetector.swift */,
 				FCE92363B979142FBCFD9AA7 /* HardwareDetector.swift */,
+				1A8A073C4EA9F34AD1AA3A65 /* FactoryChecks.swift */,
+				70EBB899199F11D745FFD836 /* FirmwareChecks.swift */,
+				CF517C7097B9F015CA9514D5 /* DeviceHistoryDetector.swift */,
 				08F411B66D600D08003805D6 /* RuntimeDetector.swift */,
 				52A2B49C742A6ECA831256EC /* TrollStoreDetector.swift */,
 				A4698C3520D12DD9B358D6A1 /* OSIntegrityDetector.swift */,
@@ -175,6 +214,7 @@
 				211AAE555859A45211F888C3 /* ChecksListView.swift */,
 				7CE00C0F5740D91FD6A96A14 /* CarrierView.swift */,
 				6F89AC6946FB878E1C97512F /* HardwareMatrixView.swift */,
+				78A92D4B03CEAAEA0591036D /* DeviceCatalogView.swift */,
 				372DDBE87571D58F8767E0A9 /* ToolsView.swift */,
 			);
 			path = UI;
@@ -188,6 +228,7 @@
 				3B4A6F57BBC3E1615F24985A /* Detectors */,
 				2E0C008DE59254A789698066 /* Native */,
 				111C7A5649C9E7978A33496E /* UI */,
+				03FB8A2E8D2C059253BA67BD /* Resources */,
 				A96546966E28A4E21142BF56 /* Assets.xcassets */,
 				3B2F773CEFAC469B9C301B09 /* Info.plist */,
 				27E8358B9D62DE4762E12E8C /* iOSEnvCheck.entitlements */,
@@ -267,6 +308,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				86236C2F906617737EEFCDD6 /* Assets.xcassets in Resources */,
+				39EC41979D226697C3EAFFC5 /* DeviceCatalog.json in Resources */,
+				DA8FBDD5FBC30AB60A9449DB /* FirmwareCatalog.json in Resources */,
+				250781170A7B6E5F66CA49B2 /* AppleDB-LICENSE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -282,6 +326,9 @@
 				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
 				"$(SRCROOT)/iOSEnvCheck/Assets.xcassets",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DeviceCatalog.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/FirmwareCatalog.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppleDB-LICENSE.txt",
 			);
 			name = "Generate GoldenManifest";
 			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoldenManifest.json",);
@@ -307,12 +354,19 @@
 				71DDE0BC31FE4816C35549A7 /* Obfuscation.swift in Sources */,
 				0F72182214C12822FBF1DD54 /* GoldenManifest.swift in Sources */,
 				463FC393B7685321A6D20E1A /* DeviceSpecs.swift in Sources */,
+				09216E7FDF7F7E0DFAC0AFFE /* CatalogPins.swift in Sources */,
+				86554581FA7176E0FEF679C1 /* DeviceHistory.swift in Sources */,
+				19DC5EA2BBD542C5CE822C57 /* AppAttestation.swift in Sources */,
+				F1114F3F0802E4C2EBADD2EE /* TrustEvidence.swift in Sources */,
 				4354BA614610690F4B5A0EBC /* ScoringEngine.swift in Sources */,
 				9E656859FA5973A6F5D2687B /* InteractionMonitor.swift in Sources */,
 				4CD55DAAD64CB9576DA64262 /* ReportExporter.swift in Sources */,
 				F9D975F6F0087636FD389188 /* ScanCoordinator.swift in Sources */,
 				5BFC89C7F5DE28F92AF5A4AB /* JailbreakDetector.swift in Sources */,
 				F5F1C430D544F91FBC1009B8 /* HardwareDetector.swift in Sources */,
+				4BD069B85F62285C225900B2 /* FactoryChecks.swift in Sources */,
+				7B6498B1F0669E336B3AC1A6 /* FirmwareChecks.swift in Sources */,
+				1CF71BD5F6D7259E600F081E /* DeviceHistoryDetector.swift in Sources */,
 				5DCF744BF88F52536EFEFD75 /* RuntimeDetector.swift in Sources */,
 				CACF53AD03E1FE17ACB08C7D /* TrollStoreDetector.swift in Sources */,
 				DAB20ADF40135AFB87A81A23 /* OSIntegrityDetector.swift in Sources */,
@@ -327,6 +381,7 @@
 				9D52D45A76E3B72A148234CF /* ChecksListView.swift in Sources */,
 				A9C037A4BB3FA072828EAD82 /* CarrierView.swift in Sources */,
 				578273CF805B94067C372645 /* HardwareMatrixView.swift in Sources */,
+				75423DB0293A42841519702D /* DeviceCatalogView.swift in Sources */,
 				2F0069C7A4B485333EADAA39 /* ToolsView.swift in Sources */,
 				05FC06AF7FC9098DFA0D8F83 /* NativeSyscalls.c in Sources */,
 				35A3FF0904577F03D9641A83 /* NativeMachO.c in Sources */,

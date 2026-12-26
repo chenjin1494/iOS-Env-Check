@@ -241,7 +241,7 @@ public struct OverviewView: View {
         EmptyStateCard(
             symbol: "waveform.path.ecg",
             title: "正在检查本机环境…",
-            subtitle: "正在执行 9 大类 101 项用户态与硬件一致性检测",
+            subtitle: "正在执行 \(CheckCatalog.groups.count) 大类 \(CheckCatalog.ids.count) 项用户态与硬件一致性检测",
             showProgress: true
         )
         .padding(.top, 36)
@@ -461,6 +461,8 @@ public struct OverviewView: View {
                 BadgeView(text: config.allowsDebug ? "允许调试" : "检查调试", color: config.allowsDebug ? Theme.medium : Theme.safe)
                 BadgeView(text: config.strictBinding ? "严格绑定" : "常规模式", color: config.strictBinding ? Theme.carrier : .secondary)
             }
+            Text("明确判定 \(c.conclusive) 项 · 仅记录 \(c.observations) 项 · 跳过 \(c.skipped) 项 · 错误 \(c.failed) 项")
+                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             if config.strictBinding && !config.bindingFields.isEmpty {
                 Text("绑定字段：" + config.bindingFields.joined(separator: "、"))
                     .font(.caption2).foregroundColor(.secondary)

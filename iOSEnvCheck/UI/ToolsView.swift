@@ -118,6 +118,23 @@ public struct ToolsView: View {
                 }
                 .padding(.top, 2)
             }
+            Divider()
+            styledField("外部清单 SHA-256（可选）", $draft.manifestPin)
+            Text("使用发布者从独立渠道提供的 GoldenManifest.json 摘要。IPA 文件摘要不能代替清单摘要。")
+                .font(.caption2).foregroundColor(.secondary)
+            DisclosureGroup("企业托管设备证明") {
+                VStack(alignment: .leading, spacing: 8) {
+                    styledField("企业 P-256 公钥（X9.63 Base64）", $draft.managedPublicKey)
+                    Text("仅供企业设备使用。应用设置后生成 10 分钟有效的挑战，由管理服务核验设备证书，再下发签名回执。")
+                        .font(.caption2).foregroundColor(.secondary)
+                    Button("生成 MDM 挑战") { coordinator.newManagedChallenge() }
+                        .disabled(changed || coordinator.config.managedPublicKey.isEmpty)
+                    if let challenge = coordinator.managedChallenge {
+                        CopyableCodeBlock(text: challenge.nonce)
+                        Text("收到管理服务回执后请重新扫描。").font(.caption2).foregroundColor(.secondary)
+                    }
+                }.padding(.top, 8)
+            }.font(.subheadline)
         }
         .diagnosticCard()
     }
@@ -137,7 +154,12 @@ public struct ToolsView: View {
                     styledField("HTTPS 地址，默认 https://www.apple.com", $draft.optionalServerBaseURL)
                         .keyboardType(.URL)
                     styledField("可选叶证书 DER 的 SHA-256（64 位）", $draft.certificatePin)
-                    Text("应用后每次扫描解析目标域名。手动检查会向该地址发起 HTTPS HEAD 请求，验证系统信任和已填写的证书摘要，不跟随跳转。")
+                    Toggle("允许手动发起 App Attest", isOn: $draft.enableAttestation).font(.subheadline)
+                    if draft.enableAttestation {
+                        Text("需专用 HTTPS 服务及叶证书摘要。点击下方证明按钮后，才会向 Apple 和所选服务发送应用范围内的密钥标识及证明数据。")
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
+                    Text("联网扫描将两次解析目标域名，IPv6 路径另查 ipv4only.arpa。手动 HTTPS 检查使用 HEAD 并拒绝跳转。")
                         .font(.caption2).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -145,7 +167,7 @@ public struct ToolsView: View {
                 Text("默认离线。扫描仅检查本机配置、网络状态和回环服务，不主动发起外部 DNS 或 HTTPS 请求。")
                     .font(.caption2).foregroundColor(.secondary)
             }
-            Text("仅用于连通性与证书检查，不上传报告。出口情报、服务端证明和动态规则需单独接入。")
+            Text("扫描不会上传硬件基线或完整报告。服务端证明仅在单独启用并手动发起时使用。")
                 .font(.caption2)
                 .foregroundColor(.secondary)
                 .padding(9)
@@ -196,6 +218,13 @@ public struct ToolsView: View {
                     statusText: coordinator.networkStatus
                 ) { coordinator.runLiveNetworkProbe() }
                 Divider()
+                if coordinator.config.enableAttestation {
+                    probeRow(title: "请求 App Attest 证明", tag: "HW-01 / NET-08 / 10",
+                             symbol: "checkmark.shield", color: Theme.teal, busy: coordinator.attesting,
+                             disabled: coordinator.attesting || coordinator.isScanning || changed,
+                             statusText: coordinator.attestationStatus) { coordinator.requestAttestation() }
+                    Divider()
+                }
             }
 
             probeRow(

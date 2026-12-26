@@ -40,6 +40,17 @@ extension ScanConfig {
 
     func validate() throws {
         if enableNetworkProbes { _ = try httpsTarget() }
+        if !manifestPin.isEmpty && (manifestPin.utf8.count != 64 || !manifestPin.allSatisfy({ $0.isASCII && $0.isHexDigit })) {
+            throw ProbeError("外部清单 SHA-256 应为 64 位十六进制")
+        }
+        if !managedPublicKey.isEmpty {
+            guard let bytes = Data(base64Encoded: managedPublicKey), (try? P256.Signing.PublicKey(x963Representation: bytes)) != nil else {
+                throw ProbeError("请填写企业 P-256 公钥的 X9.63 Base64")
+            }
+        }
+        if enableAttestation && (!enableNetworkProbes || optionalServerBaseURL.isEmpty || certificatePin.isEmpty) {
+            throw ProbeError("App Attest 需要开启联网、配置专用 HTTPS 地址及叶证书摘要")
+        }
         guard strictBindingMode else { return }
         guard !bindingFields.isEmpty else { throw ProbeError("严格绑定至少需要一个身份期望值") }
         if !expectedCDHash.isEmpty && (expectedCDHash.utf8.count != 40 ||
@@ -64,6 +75,9 @@ extension ScanConfig {
         copy.expectedCDHash = expectedCDHash.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         copy.optionalServerBaseURL = optionalServerBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.certificatePin = certificatePin.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        copy.manifestPin = manifestPin.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        copy.managedPublicKey = managedPublicKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !copy.enableNetworkProbes { copy.enableAttestation = false }
         return copy
     }
 }

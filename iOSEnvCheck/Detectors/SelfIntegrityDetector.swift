@@ -37,9 +37,42 @@ public enum SelfIntegrityDetector {
                              errors.isEmpty ? "前置项未报告接口错误" : "需复查 \(errors.joined(separator: ", "))",
                              evidence: ["error_items": errors.joined(separator: ",")])
             },
-            .run("SELF-07", "规则来源") {
-                .note("SELF-07", "规则来源", config.enableNetworkProbes ? .unavailable : .skippedOffline,
-                      "使用随包规则，未接入可信规则发布服务", layer: "Opt-Server")
+            .run("SELF-07", "外部规则来源") {
+                guard !config.manifestPin.isEmpty else {
+                    throw ProbeError("当前仅有随包摘要，尚未提供独立的发布清单摘要", .notRun)
+                }
+                let checked = prior.first { $0.id == "RT-17" }?.status == .clean
+                return .note("SELF-07", "外部规则来源", checked ? .clean : .insufficientData,
+                             checked ? "已核对外部清单所绑定的规则来源" : "外部构建清单尚未通过，请核对 RT-17")
+            },
+            .run("SELF-08", "离线规格与版本库校验") {
+                let valid = DeviceSpecs.table.count == CatalogPins.modelCount && DeviceSpecs.firmware != nil &&
+                    CatalogPins.digests.keys.allSatisfy { DeviceSpecs.resource($0) != nil }
+                let ev = ["revision": CatalogPins.revision, "models": "\(DeviceSpecs.table.count)",
+                          "builds": "\(CatalogPins.buildCount)", "hashes": "\(CatalogPins.digests.count)"]
+                guard valid else { return .discrepancy("SELF-08", "离线规格与版本库校验", "资源缺失或摘要不匹配，已停止受影响的查表", ev, score: 60) }
+                return .note("SELF-08", "离线规格与版本库校验", .clean, "两份离线库及来源声明与编译时摘要一致", evidence: ev)
+            },
+            .run("SELF-09", "判定覆盖率与证据质量") {
+                let c = Coverage(prior, ids: CheckCatalog.priorIDs)
+                let invalid = prior.filter {
+                    $0.durationUs == nil || !$0.confidence.isFinite || !(0...1).contains($0.confidence) ||
+                    ($0.status != .hit && $0.score != 0) || $0.summary.isEmpty
+                }
+                let evidence = ["conclusive": "\(c.conclusive)", "informational": "\(c.observations)",
+                                "non_conclusive": "\(c.expected - c.conclusive)",
+                                "invalid": invalid.map(\.id).joined(separator: ", ")]
+                return .note("SELF-09", "判定覆盖率与证据质量", invalid.isEmpty && c.validIDs ? .observation : .insufficientData,
+                             "前置检测可判定 \(c.conclusive)/\(c.expected) 项，另有 \(c.observations) 项仅供参考", evidence: evidence)
+            },
+            .run("SELF-10", "扫描时效与签名信任范围") {
+                let now = NativeJSON.nowMs()
+                guard !prior.isEmpty, prior.allSatisfy({ $0.timestampMs >= now - 120_000 && $0.timestampMs <= now + 2_000 }) else {
+                    throw ProbeError("批次超时或时钟发生变化，请重新扫描", .insufficientData)
+                }
+                return .note("SELF-10", "扫描时效与签名信任范围", .observation,
+                             "前置读数在两分钟内。报告签名见 SELF-03，公钥来源、重放及接收时效需由接收方独立核验。",
+                             evidence: ["max_age_s": "120", "signing_policy": "ephemeral", "replay_check": "receiver"])
             }
         ]
     }

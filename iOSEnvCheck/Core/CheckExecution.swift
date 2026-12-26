@@ -3,16 +3,16 @@ import CoreFoundation
 
 enum CheckCatalog {
     static let groups: [(AnomalyCategory, Int)] = [
-        (.jailbreak, 12), (.unofficialHardware, 14), (.runtimeTamper, 16), (.trollStore, 7),
-        (.osIntegrity, 11), (.networkProxy, 10), (.virtualizationSpoof, 13),
-        (.automationBehavior, 11), (.selfIntegrity, 7)
+        (.jailbreak, 12), (.unofficialHardware, 34), (.runtimeTamper, 17), (.trollStore, 7),
+        (.osIntegrity, 20), (.networkProxy, 12), (.virtualizationSpoof, 13),
+        (.automationBehavior, 11), (.deviceHistory, 10), (.selfIntegrity, 10)
     ]
     static let ids = groups.flatMap { category, count in
         (1...count).map { category.rawValue + String(format: "-%02d", $0) }
     }
     static let priorIDs = ids.filter { !$0.hasPrefix("SELF-") }
     static let required: Set<String> = [
-        "JB-01", "JB-05", "HW-03", "HW-10", "RT-01", "RT-04", "RT-14",
+        "JB-01", "JB-05", "HW-03", "HW-10", "HW-15", "SELF-08", "RT-01", "RT-04", "RT-14",
         "RT-15", "RT-16", "TS-05", "OS-01", "SELF-01", "SELF-04", "SELF-06"
     ]
     static func category(_ id: String) -> AnomalyCategory {
@@ -32,6 +32,8 @@ extension CheckStatus {
 public struct Coverage: Codable, Sendable {
     let expected: Int
     let completed: Int
+    let conclusive: Int
+    let observations: Int
     let skipped: Int
     let failed: Int
     let missing: [String]
@@ -49,12 +51,14 @@ public struct Coverage: Codable, Sendable {
         let done = Set(unique.filter(\.status.completed).map(\.id))
         expected = ids.count
         completed = done.count
+        conclusive = unique.filter { $0.status == .hit || $0.status == .clean }.count
+        observations = unique.filter { $0.status == .carrierNote || $0.status == .observation }.count
         failed = unique.filter { $0.status == .errorAPI }.count
         skipped = unique.count - completed - failed
         missing = ids.filter { byID[$0] == nil }
         duplicates = byID.filter { $0.value.count > 1 }.keys.sorted()
         unexpected = Set(byID.keys).subtracting(ids).sorted()
-        requiredGaps = ids.filter { CheckCatalog.required.contains($0) && !done.contains($0) }
+        requiredGaps = ids.filter { CheckCatalog.required.contains($0) && !(byID[$0]?.count == 1 && (byID[$0]?.first?.status == .clean || byID[$0]?.first?.status == .hit)) }
         func bitmap(_ present: Set<String>) -> String {
             var bytes = [UInt8](repeating: 0, count: (ids.count + 7) / 8)
             for (index, id) in ids.enumerated() where present.contains(id) {
@@ -81,6 +85,14 @@ extension CheckResult {
                      evidence: [String: String] = [:], layer: String = "Public") -> CheckResult {
         CheckResult(id: id, title: title, category: CheckCatalog.category(id), status: status, strength: .info,
                     score: 0, confidence: 0, layer: layer, summary: summary, evidence: evidence,
+                    timestampMs: NativeJSON.nowMs())
+    }
+
+    static func discrepancy(_ id: String, _ title: String, _ reason: String,
+                            _ evidence: [String: String], score: Int = 20, layer: String = "Local") -> CheckResult {
+        CheckResult(id: id, title: title, category: CheckCatalog.category(id), status: .hit,
+                    strength: score >= 50 ? .strong : (score >= 15 ? .medium : .weak), score: score,
+                    confidence: score >= 50 ? 0.9 : 0.7, layer: layer, summary: reason, evidence: evidence,
                     timestampMs: NativeJSON.nowMs())
     }
 
@@ -149,7 +161,12 @@ enum NativeJSON {
             return value is [String]
         case "ports", "mounts", "interfaces": return value is [[String: Any]]
         case "answers", "properties": return value is [String: String]
-        case "features": return value is [String: Any]
+        case "features":
+            guard let flags = value as? [String: Any] else { return false }
+            return flags.values.allSatisfy { flag in
+                guard let n = flag as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return false }
+                return n.doubleValue == 0 || n.doubleValue == 1
+            }
         case "hits", "swizzles": return value is [Any]
         case "entries": return object["hit_count"] != nil ? value is [String] : value is [Any]
         case "suspicious" where object["dyld_count"] != nil: return value is [String]
@@ -157,7 +174,7 @@ enum NativeJSON {
             return !isBool && number?.doubleValue.isFinite == true
         case "kr", "dyld_count", "task_dyld_count", "expected_pages", "pages_checked", "page_mismatch",
              "cms_signers", "cryptid", "disk_cryptid", "memsize", "pagesize", "cachelinesize", "ncpu",
-             "p_cores", "e_cores", "cntfrq", "libc_status", "raw_status", "class_count", "proc_count",
+             "p_cores", "e_cores", "l1icachesize", "l1dcachesize", "l2cachesize", "physicalcpu", "logicalcpu", "cntfrq", "libc_status", "raw_status", "class_count", "proc_count",
              "hit_count", "bad_stack_frames", "scanned", "hidden_macho_count", "rwx_regions", "anon_rx_regions",
              "total_slots", "suspicious", "checked", "ppid", "valid_count", "early_valid_count", "thread_count",
              "read_count", "active_bvr", "active_wvr", "median_ns", "got_count", "open_count", "confirmed_count", "unknown_count",

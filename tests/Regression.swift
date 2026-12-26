@@ -28,15 +28,15 @@ private let clean = CheckCatalog.ids.map { row($0) }
 
 private func testCoverageAndScoring() {
     let ids = CheckCatalog.ids
-    expect(ids.count == 101 && Set(ids).count == 101 && CheckCatalog.priorIDs.count == 94, "catalog")
-    expect(AnomalyCategory.allCases.count == 9, "nine categories")
+    expect(ids.count == 146 && Set(ids).count == 146 && CheckCatalog.priorIDs.count == 136, "catalog")
+    expect(AnomalyCategory.allCases.count == 10, "ten categories")
     let full = Coverage(clean)
-    expect(full.completed == 101 && full.sufficient && full.completedBitmap == full.returnedBitmap, "full coverage")
-    expect(full.completedBitmap == "ffffffffffffffffffffffff1f", "stable completed bit order")
+    expect(full.completed == 146 && full.sufficient && full.completedBitmap == full.returnedBitmap, "full coverage")
+    expect(full.completedBitmap == String(repeating: "ff", count: 18) + "03", "stable completed bit order")
     expect(Coverage(Array(clean.reversed())).completedBitmap == full.completedBitmap, "order independence")
     let allSkipped = ids.map { row($0, .skippedOffline) }
     let sc = Coverage(allSkipped)
-    expect(sc.completed == 0 && sc.returnedBitmap == full.returnedBitmap && sc.skipped == 101, "skipped")
+    expect(sc.completed == 0 && sc.returnedBitmap == full.returnedBitmap && sc.skipped == 146, "skipped")
     expect(sc.completedBitmap != full.completedBitmap && ScoringEngine.assess(allSkipped).level == .incomplete, "all skipped")
     expect(Coverage(Array(clean.dropFirst())).returnedBitmap != Coverage(Array(clean.dropLast())).returnedBitmap, "missing distinct IDs")
     expect(!Coverage(clean + [row("JB-01")]).sufficient && !Coverage(clean + [row("XXX-99")]).validIDs, "duplicate, unexpected")
@@ -46,12 +46,12 @@ private func testCoverageAndScoring() {
         let result = ScoringEngine.assess(rows)
         let matching = result.chains.filter { $0.hitIDs.contains(id) }
         expect(matching.count == 1 && matching[0].status != .safe, "\(id) chain")
-        expect(result.total == (id == "SELF-02" ? 0 : 35), "\(id) score")
+        expect(result.total == (["SELF-02", "HW-30", "DEV-09", "OS-18", "OS-09"].contains(id) ? 0 : 35), "\(id) score")
         expect(result.chains.reduce(0) { $0 + $1.score } == result.total, "\(id) attribution")
         let gap = clean.map { $0.id == id ? row(id, .errorAPI) : $0 }
         expect(ScoringEngine.assess(gap).level == .incomplete && Coverage(gap).failed == 1, "\(id) API failure")
         let skipped = clean.map { $0.id == id ? row(id, .unavailable) : $0 }
-        expect(Coverage(skipped).completed == 100, "\(id) unavailable")
+        expect(Coverage(skipped).completed == 145, "\(id) unavailable")
         if CheckCatalog.required.contains(id) {
             expect(ScoringEngine.assess(skipped).level == .incomplete, "\(id) required")
         }
@@ -68,7 +68,7 @@ private func testCoverageAndScoring() {
         let rows = clean.map { $0.id == "OS-07" ? row($0.id, .hit, score) : $0 }
         expect(ScoringEngine.assess(rows).level == level, "threshold \(score)")
     }
-    print("PASS 9 categories, 101 IDs, per-ID chain attribution, gaps, bitmaps, deduplication, caps and thresholds")
+    print("PASS 10 categories, 146 IDs, per-ID chain attribution, gaps, bitmaps, deduplication, caps and thresholds")
 }
 
 private func testErrors() throws {
@@ -104,10 +104,10 @@ private func testErrors() throws {
     var prior = CheckCatalog.priorIDs.map { row($0) }
     prior[prior.firstIndex { $0.id == "RT-04" }!] = row("RT-04", .errorAPI)
     let checks = SelfIntegrityDetector.runAll(priorResults: prior, config: ScanConfig(), carrier: CarrierProfile())
-    expect(checks.map(\.id) == Array(CheckCatalog.ids.suffix(7)), "self IDs")
+    expect(checks.map(\.id) == Array(CheckCatalog.ids.suffix(10)), "self IDs")
     expect(checks[1].status == .insufficientData && checks[1].score == 0, "no false contradiction")
     expect(checks[3].status == .insufficientData && checks[5].status == .insufficientData, "self errors")
-    expect(checks[4].status == .unavailable && checks[6].status == .skippedOffline, "manifest, rules")
+    expect(checks[4].status == .unavailable && checks[6].status == .notRun && checks[7].status == .clean, "manifest, rules")
     expect(checks.filter { $0.id != "SELF-03" }.allSatisfy { $0.durationUs != nil }, "real row timers")
     let wrongID = CheckResult.run("HW-01", "x") { row("HW-02") }
     expect(wrongID.id == "HW-01" && wrongID.status == .errorAPI, "wrong row guard")
@@ -181,7 +181,7 @@ private func testSpecs() {
     for spec in DeviceSpecs.table.values {
         expect(spec.matches(ramGiB: spec.nominalRAMGB[0], cores: spec.cpuCores,
                             performance: spec.pCores, efficiency: spec.eCores), "spec \(spec.machine)")
-        expect(spec.nativeWidths.count == spec.nativeHeights.count, "screen width/height count")
+        expect(spec.displays.allSatisfy { $0.count == 2 }, "screen width/height count")
     }
     expect(DeviceSpecs.table["FuturePhone99,1"] == nil, "unknown model")
     var carrier = CarrierProfile()
@@ -223,12 +223,12 @@ private func testStateAndNetwork() throws {
     fails(.skippedOffline) { _ = try config.httpsTarget() }
     let netIDs = ["NET-02", "NET-04", "NET-05", "NET-06", "NET-08", "NET-10"]
     let offline = NetworkProxyDetector.runAll(config: config, live: nil)
-    expect(offline.count == 10 && offline.filter { netIDs.contains($0.id) }.allSatisfy { $0.status == .skippedOffline }, "offline")
+    expect(offline.count == 12 && offline.filter { netIDs.contains($0.id) }.allSatisfy { $0.status == .skippedOffline }, "offline")
     config.optionalServerBaseURL = "invalid-host"
     config.enableNetworkProbes = true
     let invalid = NetworkProxyDetector.runAll(config: config, live: nil)
     expect(invalid.filter { netIDs.contains($0.id) }.allSatisfy { !$0.status.completed }, "invalid backend")
-    expect(SelfIntegrityDetector.runAll(priorResults: [], config: config, carrier: CarrierProfile()).last?.status == .unavailable,
+    expect(SelfIntegrityDetector.runAll(priorResults: [], config: config, carrier: CarrierProfile())[6].status == .notRun,
            "rules need service")
     for url in ["http://abc.example.com", "https://", "https://user:pass@example.org",
                 "https://example.org?secret", "https://example.org/path#key", "not a URL"] {
@@ -283,7 +283,7 @@ private func testExport(_ dir: URL) throws {
     let body = try JSONDecoder().decode(SharedPayload.self, from: signedBytes)
     expect(decoded.signature?.verifies(signedBytes) == true, "signature")
     expect(decoded.signature?.verifies(signedBytes + Data(" ".utf8)) == false, "altered bytes")
-    expect(body.scanID == result.report.scanID && body.results.count == 101 && body.totalScore == result.report.totalScore, "same scan")
+    expect(body.scanID == result.report.scanID && body.results.count == 146 && body.totalScore == result.report.totalScore, "same scan")
     expect(body.results.first { $0.id == "SELF-03" }?.status == .clean, "verified status")
     expect(body.results.first { $0.id == "SELF-03" }?.durationUs == nil, "signing time outside payload")
     expect(result.report.results.first { $0.id == "SELF-03" }?.durationUs != nil, "local signing timed")
@@ -298,7 +298,7 @@ private func testExport(_ dir: URL) throws {
         let envelope = try JSONDecoder().decode(ReportEnvelope.self, from: bytes)
         let body = try JSONDecoder().decode(SharedPayload.self, from: Data(envelope.payloadJSON.utf8))
         expect(envelope.signature == nil && body.results.first { $0.id == "SELF-03" }?.status != .clean, "not signed")
-        expect(outcome.report.coverage.completed == 100 && body.coverage.completed == 100, "coverage after failure")
+        expect(outcome.report.coverage.completed == 145 && body.coverage.completed == 145, "coverage after failure")
         try bytes.write(to: dir.appendingPathComponent("no-proof.json"))
     }
     let file = try ExportFiles.write(bytes)

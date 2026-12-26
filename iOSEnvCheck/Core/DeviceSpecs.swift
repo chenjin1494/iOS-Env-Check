@@ -1,84 +1,184 @@
 import Foundation
+import CryptoKit
 
-public struct DeviceSpec: Sendable {
-    public let machine: String
-    public let marketingName: String
-    public let boardModels: [String]
-    public let nominalRAMGB: [Double]
-    public let cpuCores: Int
-    public let pCores: Int
-    public let eCores: Int
-    public let cacheLineBytes: UInt64
-    public let nativeWidths: [Int]    // includes standard & Display Zoom
-    public let nativeHeights: [Int]
-    public let maxFPS: Int
-    public let supportsP3: Bool
-    public let hasBiometry: String    // "faceID" / "touchID" / "none"
-    public let supportsHaptics: Bool
-    public let supportsNFC: Bool
-    public let isPhone: Bool
-    public let minReleaseYear: Int
+struct HardwareSKU: Codable, Sendable {
+    let storageGB: [Int]
+    let ram, cores, performance, efficiency, gpu: Int
 
-    // Apple M4 iPad Pro 11/13 specifications, https://support.apple.com/119892 and /119891.
-    // Store the options as tuples so that 8 GB and a 10-core CPU cannot cross-match.
-    var configurations: [(ram: Double, cores: Int, performance: Int, efficiency: Int)] {
-        if ["iPad16,3", "iPad16,4", "iPad16,5", "iPad16,6"].contains(machine) {
-            return [(8, 9, 3, 6), (16, 10, 4, 6)]
+    // hw.memsize excludes memory reserved by the system. Do not round 3 GB into 4 GB.
+    func acceptsRAM(_ visible: Double) -> Bool {
+        visible.isFinite && visible >= Double(ram) * 0.82 && visible <= Double(ram) * 1.04
+    }
+}
+
+struct HardwareSample: Decodable, Sendable {
+    let model, url: String
+    let l1iKiB, l1dKiB, l2KiB, visibleCores: Int
+    let visibleGiB: Double
+}
+
+public struct DeviceSpec: Decodable, Sendable {
+    let machine, marketingName, soc, appleKB, minimumOS, factoryBuild: String
+    let modelNumbers, backLenses, isa: [String]
+    let boardPlatforms: [String: String]
+    let configurations: [HardwareSKU]
+    let displays: [[Int]]
+    let maxFPS: Int
+    let gpuFamily: Int?
+    let hasBiometry, port: String
+    let supportsP3, supportsNFC, supportsHaptics, cellular, ramOfficial: Bool
+    let lidar, frontDepth, barometer, magnetometer, av1, hevc: Bool
+    let sample: HardwareSample
+
+    var boardModels: [String] { boardPlatforms.keys.sorted() }
+    var nominalRAMGB: [Double] { configurations.map { Double($0.ram) } }
+    var cpuCores: Int { configurations.first?.cores ?? 0 }
+    var pCores: Int { configurations.first?.performance ?? -1 }
+    var eCores: Int { configurations.first?.efficiency ?? -1 }
+    var storageTiers: [Int] { configurations.flatMap(\.storageGB).sorted() }
+    var isPhone: Bool { machine.hasPrefix("iPhone") }
+    var isFusion: Bool { soc == "A10" || soc == "A10X" }
+    var displayNames: [String] { displays.map { $0.map(String.init).joined(separator: "×") } }
+    var appleURL: String { "https://support.apple.com/zh-cn/\(appleKB)" }
+
+    func matches(ramGiB: Double, cores: Int, performance: Int, efficiency: Int, storageGB: Int? = nil) -> Bool {
+        configurations.contains { sku in
+            guard storageGB.map(sku.storageGB.contains) ?? true, sku.acceptsRAM(ramGiB) else { return false }
+            // A10 Fusion exposes a single cluster at a time. Older chips have no P/E distinction.
+            if isFusion { return cores == sku.cores || cores == sku.performance }
+            guard cores == sku.cores else { return false }
+            if sku.efficiency == 0 { return true }
+            return (performance == -1 || performance == sku.performance) &&
+                   (efficiency == -1 || efficiency == sku.efficiency)
         }
-        return nominalRAMGB.map { ($0, cpuCores, pCores, eCores) }
     }
 
-    // Negative performance/efficiency counts indicate unavailable optional sysctls.
-    func matches(ramGiB: Double, cores: Int, performance: Int, efficiency: Int) -> Bool {
-        configurations.contains { sku in
-            abs(ramGiB - sku.ram) <= 1.2 && cores == sku.cores &&
-                (performance < 0 || performance == sku.performance) &&
-                (efficiency < 0 || efficiency == sku.efficiency)
+    func platformMatches(board: String, platform: String) -> Bool? {
+        let input = platform.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let value = boardPlatforms[board.uppercased()], !input.isEmpty,
+              input.first == "t" || input.first == "s", input.dropFirst().count == 4,
+              input.dropFirst().allSatisfy(\.isNumber) else { return nil }
+        return input == value.lowercased()
+    }
+
+    func panel(width: Int, height: Int) -> Bool {
+        displays.contains([min(width, height), max(width, height)])
+    }
+
+    // A secondary readout can be an exact match, inconclusive, or genuinely contradictory.
+    func scaleMatches(width: Int, height: Int, boundsWidth: Double, boundsHeight: Double, nativeScale: Double) -> Bool? {
+        guard width > 0, height > 0, boundsWidth > 0, boundsHeight > 0, nativeScale.isFinite,
+              boundsWidth.isFinite, boundsHeight.isFinite, nativeScale > 0 else { return nil }
+        let a = min(boundsWidth, boundsHeight) * nativeScale
+        let b = max(boundsWidth, boundsHeight) * nativeScale
+        let delta = max(abs(a - Double(min(width, height))), abs(b - Double(max(width, height))))
+        if delta <= max(3, nativeScale * 2) { return true }
+        // Zoom modes can resample and crop. A difference alone is not evidence of identity change.
+        return delta > Double(max(width, height)) * 0.15 ? false : nil
+    }
+}
+
+struct OSVersion: Equatable, Comparable, Sendable {
+    let major, minor, patch: Int
+    init?(_ input: String) {
+        let pieces = input.split(separator: ".", omittingEmptySubsequences: false)
+        guard (2...3).contains(pieces.count),
+              pieces.allSatisfy({ (1...3).contains($0.count) && $0.allSatisfy({ $0.isASCII && $0.isNumber }) }),
+              let a = Int(pieces[0]), let b = Int(pieces[1]) else { return nil }
+        major = a
+        minor = b
+        patch = pieces.count > 2 ? Int(pieces[2]) ?? 0 : 0
+    }
+    static func < (a: Self, b: Self) -> Bool { (a.major, a.minor, a.patch) < (b.major, b.minor, b.patch) }
+}
+
+struct FirmwareIndex: Decodable, Sendable {
+    struct Release: Decodable, Sendable {
+        let build, version, channel, date, source: String
+        let expires: String?
+        let group: Int
+    }
+    let schema: Int
+    let revision: String
+    let groups: [Set<String>]
+    let releases: [Release]
+    func supports(_ entry: Release, _ machine: String) -> Bool {
+        groups.indices.contains(entry.group) && groups[entry.group].contains(machine)
+    }
+    func latestPublic(machine: String, today: String) -> Release? {
+        guard today >= revision.replacingOccurrences(of: ".", with: "-") else { return nil }
+        return releases.filter { entry in
+            entry.source == "applePublic" && entry.channel == "release" && entry.date <= today &&
+            (entry.expires.map { $0 > today } ?? false) && supports(entry, machine)
+        }.max { lhs, rhs in
+            guard let a = OSVersion(lhs.version), let b = OSVersion(rhs.version) else { return lhs.date < rhs.date }
+            return a < b
         }
     }
 }
 
 public enum DeviceSpecs {
-    /// Unlisted models have no comparison baseline.
-    public static let table: [String: DeviceSpec] = [
-        // iPhone 13 family
-        "iPhone14,5": .init(machine: "iPhone14,5", marketingName: "iPhone 13", boardModels: ["D17AP"], nominalRAMGB: [4], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1170, 960], nativeHeights: [2532, 2079], maxFPS: 60, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2021),
-        "iPhone14,2": .init(machine: "iPhone14,2", marketingName: "iPhone 13 Pro", boardModels: ["D63AP"], nominalRAMGB: [6], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1170, 960], nativeHeights: [2532, 2079], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2021),
-        "iPhone14,3": .init(machine: "iPhone14,3", marketingName: "iPhone 13 Pro Max", boardModels: ["D64AP"], nominalRAMGB: [6], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1284, 1125], nativeHeights: [2778, 2436], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2021),
-        // iPhone 14 family
-        "iPhone14,7": .init(machine: "iPhone14,7", marketingName: "iPhone 14", boardModels: ["D27AP"], nominalRAMGB: [6], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1170, 960], nativeHeights: [2532, 2079], maxFPS: 60, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2022),
-        "iPhone15,2": .init(machine: "iPhone15,2", marketingName: "iPhone 14 Pro", boardModels: ["D73AP"], nominalRAMGB: [6], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1179, 960], nativeHeights: [2556, 2079], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2022),
-        "iPhone15,3": .init(machine: "iPhone15,3", marketingName: "iPhone 14 Pro Max", boardModels: ["D74AP"], nominalRAMGB: [6], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1290, 1125], nativeHeights: [2796, 2436], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2022),
-        // iPhone 15 family
-        "iPhone15,4": .init(machine: "iPhone15,4", marketingName: "iPhone 15", boardModels: ["D37AP"], nominalRAMGB: [6], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1179, 960], nativeHeights: [2556, 2079], maxFPS: 60, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2023),
-        "iPhone15,5": .init(machine: "iPhone15,5", marketingName: "iPhone 15 Plus", boardModels: ["D38AP"], nominalRAMGB: [6], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1290, 1125], nativeHeights: [2796, 2436], maxFPS: 60, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2023),
-        "iPhone16,1": .init(machine: "iPhone16,1", marketingName: "iPhone 15 Pro", boardModels: ["D83AP"], nominalRAMGB: [8], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1179, 960], nativeHeights: [2556, 2079], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2023),
-        "iPhone16,2": .init(machine: "iPhone16,2", marketingName: "iPhone 15 Pro Max", boardModels: ["D84AP"], nominalRAMGB: [8], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1290, 1125], nativeHeights: [2796, 2436], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2023),
-        // iPhone 16 family
-        "iPhone17,1": .init(machine: "iPhone17,1", marketingName: "iPhone 16 Pro", boardModels: ["D93AP"], nominalRAMGB: [8], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1206, 960], nativeHeights: [2622, 2079], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2024),
-        "iPhone17,2": .init(machine: "iPhone17,2", marketingName: "iPhone 16 Pro Max", boardModels: ["D94AP"], nominalRAMGB: [8], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1320, 1125], nativeHeights: [2868, 2436], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2024),
-        "iPhone17,3": .init(machine: "iPhone17,3", marketingName: "iPhone 16", boardModels: ["D47AP"], nominalRAMGB: [8], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1179, 960], nativeHeights: [2556, 2079], maxFPS: 60, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2024),
-        "iPhone17,4": .init(machine: "iPhone17,4", marketingName: "iPhone 16 Plus", boardModels: ["D48AP"], nominalRAMGB: [8], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1290, 1125], nativeHeights: [2796, 2436], maxFPS: 60, supportsP3: true, hasBiometry: "faceID", supportsHaptics: true, supportsNFC: true, isPhone: true, minReleaseYear: 2024),
-        // iPad examples
-        "iPad13,18": .init(machine: "iPad13,18", marketingName: "iPad (10th gen, Wi-Fi)", boardModels: ["J271AP"], nominalRAMGB: [4], cpuCores: 6, pCores: 2, eCores: 4, cacheLineBytes: 128, nativeWidths: [1640], nativeHeights: [2360], maxFPS: 60, supportsP3: false, hasBiometry: "touchID", supportsHaptics: false, supportsNFC: false, isPhone: false, minReleaseYear: 2022),
-        "iPad14,5": .init(machine: "iPad14,5", marketingName: "iPad Pro 12.9 (M2, Wi-Fi)", boardModels: ["J620AP"], nominalRAMGB: [8, 16], cpuCores: 8, pCores: 4, eCores: 4, cacheLineBytes: 128, nativeWidths: [2048], nativeHeights: [2732], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: false, supportsNFC: false, isPhone: false, minReleaseYear: 2022),
-        "iPad16,3": .init(machine: "iPad16,3", marketingName: "iPad Pro 11 (M4, Wi-Fi)", boardModels: ["J717AP"], nominalRAMGB: [8, 16], cpuCores: 9, pCores: 3, eCores: 6, cacheLineBytes: 128, nativeWidths: [1668], nativeHeights: [2420], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: false, supportsNFC: false, isPhone: false, minReleaseYear: 2024),
-        "iPad16,4": .init(machine: "iPad16,4", marketingName: "iPad Pro 11 (M4, Wi-Fi + Cellular)", boardModels: ["J718AP"], nominalRAMGB: [8, 16], cpuCores: 9, pCores: 3, eCores: 6, cacheLineBytes: 128, nativeWidths: [1668], nativeHeights: [2420], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: false, supportsNFC: false, isPhone: false, minReleaseYear: 2024),
-        "iPad16,5": .init(machine: "iPad16,5", marketingName: "iPad Pro 13 (M4, Wi-Fi)", boardModels: ["J720AP"], nominalRAMGB: [8, 16], cpuCores: 9, pCores: 3, eCores: 6, cacheLineBytes: 128, nativeWidths: [2064], nativeHeights: [2752], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: false, supportsNFC: false, isPhone: false, minReleaseYear: 2024),
-        "iPad16,6": .init(machine: "iPad16,6", marketingName: "iPad Pro 13 (M4, Wi-Fi + Cellular)", boardModels: ["J721AP"], nominalRAMGB: [8, 16], cpuCores: 9, pCores: 3, eCores: 6, cacheLineBytes: 128, nativeWidths: [2064], nativeHeights: [2752], maxFPS: 120, supportsP3: true, hasBiometry: "faceID", supportsHaptics: false, supportsNFC: false, isPhone: false, minReleaseYear: 2024),
-    ]
+    private struct Catalogue: Decodable {
+        let schema: Int
+        let revision: String
+        let devices: [DeviceSpec]
+    }
 
-    /// Expected Darwin major version range mapped from iOS/iPadOS major version
-    public static func expectedDarwinMajor(forOSMajor osMajor: Int) -> ClosedRange<Int>? {
-        switch osMajor {
-        case 15: return 21...21
-        case 16: return 22...22
-        case 17: return 23...23
-        case 18: return 24...24
-        case 26: return 25...25   // Apple unified OS numbering (iOS 26 -> Darwin 25)
+    static func verified(_ data: Data, name: String) -> Bool {
+        guard let expected = CatalogPins.digests[name] else { return false }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == expected
+    }
+
+    static func resource(_ name: String) -> Data? {
+        #if os(macOS)
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources").appendingPathComponent(name)
+        #else
+        guard let url = Bundle.main.url(forResource: name, withExtension: nil) else { return nil }
+        #endif
+        guard let data = try? Data(contentsOf: url), data.count <= 4_194_304, verified(data, name: name) else { return nil }
+        return data
+    }
+
+    public static let table: [String: DeviceSpec] = {
+        guard let data = resource("DeviceCatalog.json"),
+              let catalog = try? JSONDecoder().decode(Catalogue.self, from: data),
+              catalog.schema == 1, catalog.revision == CatalogPins.revision,
+              catalog.devices.count == CatalogPins.modelCount else { return [:] }
+        var result: [String: DeviceSpec] = [:]
+        for spec in catalog.devices {
+            guard result[spec.machine] == nil, !spec.boardPlatforms.isEmpty, !spec.configurations.isEmpty,
+                  spec.displays.allSatisfy({ $0.count == 2 && $0.allSatisfy { $0 > 0 } }) else { return [:] }
+            result[spec.machine] = spec
+        }
+        return result
+    }()
+
+    static let firmware: FirmwareIndex? = {
+        guard let data = resource("FirmwareCatalog.json"),
+              let index = try? JSONDecoder().decode(FirmwareIndex.self, from: data),
+              index.schema == 1, index.revision == CatalogPins.revision,
+              Set(index.releases.map(\.build)).count == CatalogPins.buildCount,
+              index.releases.allSatisfy({ index.groups.indices.contains($0.group) }) else { return nil }
+        return index
+    }()
+
+    public static func expectedDarwinMajor(forOSMajor version: Int) -> ClosedRange<Int>? {
+        switch version {
+        case 15...18: return (version + 6)...(version + 6)
+        case 26...27: return (version - 1)...(version - 1)
         default: return nil
         }
     }
 
-    public static let validStorageTiersGB: [Double] = [16, 32, 64, 128, 256, 512, 1024, 2048]
+    static let validStorageTiersGB = [16, 32, 64, 128, 256, 512, 1024, 2048]
+    static func storageTier(decimalGB: Double) -> Int? {
+        // An APFS volume reports usable capacity, not flash package size. Reject ambiguous readings.
+        guard decimalGB.isFinite, decimalGB > 0 else { return nil }
+        let candidates = validStorageTiersGB.filter {
+            let nominal = Double($0)
+            return (0.78...1.09).contains(decimalGB / nominal)
+        }
+        return candidates.count == 1 ? candidates.first : nil
+    }
 }

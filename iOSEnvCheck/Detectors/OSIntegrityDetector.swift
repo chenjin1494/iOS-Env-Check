@@ -16,9 +16,30 @@ public enum OSIntegrityDetector {
         out.append(.run("OS-06", "MDM / 企业托管配置线索") { try checkOS06MDM(carrier: carrier) })
         out.append(.run("OS-07", "系统时钟 ↔ boottime ↔ 单调时钟一致性") { try checkOS07ClockConsistency() })
         out.append(.run("OS-08", "区域 / 语言 / 时区一致性上下文") { try checkOS08RegionLocale() })
-        out.append(.run("OS-09", "本地硬件快照变化") { try checkOS09CloneAndDrift(snapshot: snapshot) })
+        let reading = DeviceReading(snapshot)
+        out.append(.run("OS-09", "本地硬件快照变化") {
+            try DeviceHistoryDetector.historySummary("OS-09", title: "与上次扫描比较", state: context.history, current: reading, previous: true)
+        })
         out.append(.run("OS-10", "外接配件 (MFi/USB) 与机房线索") { try checkOS10AccessoriesAndUptime() })
         out.append(.run("OS-11", "自身异常退出与崩溃遥测 (MetricKit)") { try checkOS11MetricKitCrashes() })
+        let firmware = FirmwareChecks(machine: snapshot.hwMachine, version: snapshot.osVersion,
+                                      build: snapshot.buildVersion, applicable: !context.isMac && !context.isSimulator)
+        out.append(.run("OS-12", "机型最低出厂版本", inputs: [context.hwSysctl]) { try firmware.launchVersion() })
+        out.append(.run("OS-13", "系统版本与 Build", inputs: [context.hwSysctl]) { try firmware.versionBuild() })
+        out.append(.run("OS-14", "构建支持机型", inputs: [context.hwSysctl]) { try firmware.modelBuild() })
+        out.append(.run("OS-15", "系统发布渠道", inputs: [context.hwSysctl]) { try firmware.channel() })
+        out.append(.run("OS-16", "离线安全更新参考", inputs: [context.hwSysctl]) { try firmware.updates() })
+        out.append(.run("OS-17", "系统框架与版本声明") {
+            try firmware.framework(process: ProcessInfo.processInfo.operatingSystemVersion) { NSClassFromString($0) != nil }
+        })
+        out.append(.run("OS-18", "系统更新前后硬件变化") {
+            try DeviceHistoryDetector.historySummary("OS-18", title: "系统更新前后硬件变化", state: context.history,
+                                                     current: reading, previous: true, requireUpgrade: true)
+        })
+        out.append(.run("OS-19", "历史时间连续性") { try FirmwareChecks.clock(state: context.history, current: reading) })
+        out.append(.run("OS-20", "企业托管设备证明") {
+            try ManagedEvidence.check(config: config, machine: reading.machine, challenge: context.managedChallenge)
+        })
         return out
     }
 
@@ -68,6 +89,12 @@ public enum OSIntegrityDetector {
         if let mgBuild = answers["BuildVersion"], !sysBuild.isEmpty, mgBuild != sysBuild {
             mismatches.append("BuildVersion:\(mgBuild)!=sysctl:\(sysBuild)")
         }
+        let board = context.hwSysctl.data["hw_model"] as? String ?? ""
+        if let model = answers["HWModelStr"], !model.isEmpty, !board.isEmpty, model.uppercased() != board.uppercased() {
+            mismatches.append("HWModelStr")
+        }
+        if let value = answers["ProductVersion"], let deviceVersion = OSVersion(value),
+           let uiVersion = OSVersion(context.systemVersion), deviceVersion != uiVersion { mismatches.append("ProductVersion") }
         let comparable = (!sysMachine.isEmpty && answers["ProductType"] != nil) ||
                          (!sysBuild.isEmpty && answers["BuildVersion"] != nil)
         guard plistReadable || comparable else {
@@ -123,8 +150,8 @@ public enum OSIntegrityDetector {
         }()
         return CheckResult(
             id: "OS-06", title: "MDM / 企业托管配置线索", category: .osIntegrity,
-            status: res.0 ? .hit : .clean, strength: res.0 ? .weak : .info,
-            score: res.0 ? 5 : 0, confidence: 0.7, layer: "Public / NonRoot-Limit",
+            status: .observation, strength: .info,
+            score: 0, confidence: 0.7, layer: "Public / NonRoot-Limit",
             summary: res.0 ? "存在 MDM Managed Config 或企业分发特征（正常办公设备可见）" : "未发现 MDM 托管配置",
             evidence: res.1, timestampMs: NativeJSON.nowMs()
         )
@@ -177,25 +204,6 @@ public enum OSIntegrityDetector {
             evidence: ["timezone": tz, "region": region, "languages": langs],
             timestampMs: NativeJSON.nowMs()
         )
-    }
-
-    private static func checkOS09CloneAndDrift(snapshot: HardwareSnapshot) throws -> CheckResult {
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: "envcheck.history.baseline.v1")
-        guard !snapshot.hwMachine.isEmpty, snapshot.memBytes > 0, !snapshot.screenNativeBounds.isEmpty else {
-            throw ProbeError("机型、内存或屏幕信息不完整，保留原基线", .insufficientData)
-        }
-        let key = "envcheck.history.baseline.v2"
-        let fields = "\(snapshot.hwMachine)|\(snapshot.memBytes)|\(snapshot.screenNativeBounds)"
-        let current = Data(SHA256.hash(data: Data(fields.utf8)))
-        guard let previous = defaults.data(forKey: key), previous.count == current.count else {
-            defaults.set(current, forKey: key)
-            return .note("OS-09", "本地硬件快照变化", .observation, "首次建立本地基线，仅保存硬件摘要")
-        }
-        let changed = previous != current
-        return .note("OS-09", "本地硬件快照变化", changed ? .observation : .clean,
-                     changed ? "机型、内存或分辨率与首次记录不同，请核对设备迁移或显示设置" : "与首次本地快照一致",
-                     evidence: ["changed": String(changed)])
     }
 
     private static func checkOS10AccessoriesAndUptime() throws -> CheckResult {

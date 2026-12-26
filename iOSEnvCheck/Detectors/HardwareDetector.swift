@@ -35,23 +35,48 @@ public enum HardwareDetector {
 
         out.append(.run("HW-01", "Apple App Attest 硬件信任根", inputs: [context.csops]) { try checkHW01AppAttest(config: config, context: context) })
         out.append(.run("HW-02", "Secure Enclave (SEP) 硬件密钥能力") { try checkHW02SEP(context: context) })
-        out.append(.run("HW-03", "硬件型号 ↔ 物理规格矩阵 (RAM/核/16KB/128B)", inputs: [context.hwSysctl]) { try checkHW03SpecsMatrix(context: context) })
+        out.append(.run("HW-03", "机型、主板、内存与 CPU 规格", inputs: [context.hwSysctl]) { try checkHW03SpecsMatrix(context: context) })
         out.append(.run("HW-04", "ARM64 时钟一致性与指令集", inputs: [context.hwSysctl, context.sysreg]) { try checkHW04SysregAndISA(context: context) })
         out.append(.run("HW-05", "kern.bootargs 异常暴露与调试参数") { try checkHW05Bootargs(snapshot: &snapshot) })
         out.append(.run("HW-06", "IOKit / IORegistry 平台与驱动探测") { try checkHW06IOKit(snapshot: &snapshot) })
         out.append(.run("HW-07", "Metal GPU 栈能力与驱动名称") { try checkHW07MetalGPU(context: context, snapshot: &snapshot) })
         out.append(.run("HW-08", "显示屏分辨率/色域/刷新率/安全区") { try checkHW08Display(context: context, snapshot: &snapshot) })
-        out.append(.run("HW-09", "专有外设与传感器生态核验", inputs: [context.hwSysctl]) { try checkHW09Peripherals(context: context) })
+        out.append(.run("HW-09", "专有外设与传感器生态核验", inputs: [context.hwSysctl]) { try checkHW09Peripherals(context: context, snapshot: &snapshot) })
         out.append(.run("HW-10", "iOS 版本 ↔ Build ↔ Darwin 内核映射", inputs: [context.hwSysctl]) { try checkHW10VersionDarwinMap(context: context) })
         out.append(.run("HW-11", "电池与热状态驱动真实性") { try checkHW11BatteryThermal(context: context) })
         out.append(.run("HW-12", "Data Protection / Keychain 硬件语义") { try checkHW12DataProtection(context: context) })
         out.append(.run("HW-13", "工程机 / 内部固件 / Dev-Fused 探测", inputs: [context.hwSysctl, context.mg]) { try checkHW13EngineeringDevice(context: context) })
-        out.append(.run("HW-14", "存储 SKU 档位与改码补偿检查") { try checkHW14StorageAndMod(context: context) })
+        out.append(.run("HW-14", "存储 SKU 档位与改码补偿检查") { try checkHW14StorageAndMod(context: context, snapshot: &snapshot) })
+        out.append(.run("HW-15", "机型规格库覆盖", inputs: [context.hwSysctl]) { try FactoryChecks.coverage(context) })
+        out.append(.run("HW-16", "芯片平台与板号", inputs: [context.hwSysctl]) { try FactoryChecks.chip(context) })
+        out.append(.run("HW-17", "CPU 缓存层级", inputs: [context.hwSysctl]) { try FactoryChecks.caches(context) })
+        out.append(.run("HW-18", "CPU 指令集能力", inputs: [context.hwSysctl]) { try FactoryChecks.instructionSet(context) })
+        out.append(.run("HW-19", "容量、内存与 CPU 组合", inputs: [context.hwSysctl]) { try FactoryChecks.combination(context, snapshot) })
+        out.append(.run("HW-20", "Metal GPU Family", inputs: [context.hwSysctl]) { try FactoryChecks.family(context, snapshot) })
+        out.append(.run("HW-21", "GPU 硬件能力上限", inputs: [context.hwSysctl]) { try FactoryChecks.gpuLimit(context, snapshot) })
+        out.append(.run("HW-22", "蜂窝基带与机型", inputs: [context.hwSysctl]) { try FactoryChecks.modem(context) })
+        out.append(.run("HW-23", "屏幕缩放与分辨率", inputs: [context.hwSysctl]) { try FactoryChecks.display(context) })
+        let cameras = CameraInventory()
+        out.append(.run("HW-24", "后摄数量与镜头组合", inputs: [context.hwSysctl]) { try FactoryChecks.cameras(context, cameras, &snapshot) })
+        out.append(.run("HW-25", "LiDAR 硬件", inputs: [context.hwSysctl]) { try FactoryChecks.depth(context, cameras, lidar: true) })
+        out.append(.run("HW-26", "TrueDepth 硬件", inputs: [context.hwSysctl]) { try FactoryChecks.depth(context, cameras, lidar: false) })
+        out.append(.run("HW-27", "运动传感器组合", inputs: [context.hwSysctl]) { try FactoryChecks.motion(context) })
+        out.append(.run("HW-28", "视频编解码硬件", inputs: [context.hwSysctl]) { try FactoryChecks.video(context) })
+        out.append(.run("HW-29", "接口与外设能力", inputs: [context.hwSysctl]) { try FactoryChecks.accessories(context) })
+        out.append(.run("HW-30", "硬件参数长期稳定性") { try DeviceHistoryDetector.historySummary("HW-30", title: "硬件参数长期稳定性", state: context.history, current: DeviceReading(snapshot), previous: false) })
+        out.append(.run("HW-31", "重复采样一致性", inputs: [context.hwSysctl]) { try FactoryChecks.repeatability(context, snapshot) })
+        out.append(.run("HW-32", "电源与热状态对性能的影响") { try FactoryChecks.energy(context) })
+        out.append(.run("HW-33", "部件与维修记录辅助核验") { try FactoryChecks.repairs(context) })
+        out.append(.run("HW-34", "运动采样时差与物理一致性") { try FactoryChecks.motionTiming(context) })
         return out
     }
 
     private static func checkHW01AppAttest(config: ScanConfig, context: DetectorContext) throws -> CheckResult {
         guard context.entitlementsReadable else { throw ProbeError("生效权限不可读", .unavailable) }
+        if let proof = context.attest, proof.matches(config),
+           context.hasCarrierEntitlement("com.apple.developer.devicecheck.appattest-environment") {
+            return proof.result("HW-01", "App Attest 应用密钥证明")
+        }
         let res = { () -> (CheckStatus, String, [String: String]) in
             let hasEnt = context.hasCarrierEntitlement("com.apple.developer.devicecheck.appattest-environment")
             let supported = DCAppAttestService.shared.isSupported
@@ -66,7 +91,7 @@ public enum HardwareDetector {
                 ev["mode"] = "offline"
                 return (.skippedOffline, "App Attest 硬件可用，但未配置后端验签服务", ev)
             }
-            return (.notRun, "设备支持 App Attest，尚未获得服务端证明", ev)
+            return (.notRun, "设备支持 App Attest，需在工具页手动请求新的服务端证明", ev)
         }()
         return CheckResult(
             id: "HW-01", title: "Apple App Attest 硬件信任根", category: .unofficialHardware,
@@ -117,7 +142,7 @@ public enum HardwareDetector {
                 throw ProbeError("模拟器或 Mac 不适用真机规格", .notApplicable)
             }
 
-            guard !machine.isEmpty, memBytes > 0, pageSize > 0, cacheLine > 0, ncpu > 0 else {
+            guard !machine.isEmpty, !model.isEmpty, memBytes > 0, pageSize > 0, cacheLine > 0, ncpu > 0 else {
                 throw ProbeError("型号、内存、页大小、缓存行或 CPU 读数缺失", .insufficientData)
             }
             guard let spec = DeviceSpecs.table[machine] else {
@@ -125,11 +150,16 @@ public enum HardwareDetector {
             }
             var diffs: [String] = []
             if pageSize != 16384 { diffs.append("pagesize=\(pageSize)") }
-            if cacheLine != spec.cacheLineBytes { diffs.append("cacheline=\(cacheLine)") }
-            if !model.isEmpty && !spec.boardModels.isEmpty && !spec.boardModels.contains(model) {
+            if ![64, 128].contains(cacheLine) { diffs.append("cacheline=\(cacheLine)") }
+            if !model.isEmpty && !spec.boardModels.isEmpty && !spec.boardModels.contains(model.uppercased()) {
                 diffs.append("board=\(model)")
             }
             if !spec.matches(ramGiB: memGB, cores: ncpu, performance: pCores, efficiency: eCores) {
+                if !spec.ramOfficial && diffs.isEmpty && spec.configurations.contains(where: {
+                    $0.cores == ncpu || (spec.isFusion && $0.performance == ncpu)
+                }) {
+                    throw ProbeError("内存或核心分组与实测参考不同，需复核机型", .insufficientData)
+                }
                 diffs.append("RAM/CPU 组合与已知配置不同")
             }
             if !diffs.isEmpty {
@@ -139,7 +169,7 @@ public enum HardwareDetector {
             return (false, .info, "可读硬件规格与已知机型配置一致", ev)
         }()
         return CheckResult(
-            id: "HW-03", title: "硬件型号 ↔ 物理规格矩阵 (RAM/核/16KB/128B)", category: .unofficialHardware,
+            id: "HW-03", title: "机型、主板、内存与 CPU 规格", category: .unofficialHardware,
             status: res.0 ? .hit : .clean, strength: res.1,
             score: res.0 ? 25 : 0, confidence: 0.8, layer: "Public / LowLevel",
             summary: res.2, evidence: res.3, timestampMs: NativeJSON.nowMs()
@@ -149,10 +179,14 @@ public enum HardwareDetector {
     private static func checkHW04SysregAndISA(context: DetectorContext) throws -> CheckResult {
         guard !context.isSimulator, !context.isMac else { throw ProbeError("当前平台不适用", .notApplicable) }
         guard context.sysreg.data["cntfrq_ok"] as? Bool == true,
-              let mach = context.hwSysctl.data["mach_freq_hz"] as? Double, mach > 0,
-              let counter = context.sysreg.data["cntfrq"] as? Double, counter > 0 else {
+              let machNum = context.hwSysctl.data["mach_freq_hz"] as? NSNumber,
+              CFGetTypeID(machNum) != CFBooleanGetTypeID(), machNum.doubleValue.isFinite, machNum.doubleValue > 0,
+              let counterNum = context.sysreg.data["cntfrq"] as? NSNumber,
+              CFGetTypeID(counterNum) != CFBooleanGetTypeID(), counterNum.doubleValue.isFinite, counterNum.doubleValue > 0 else {
             throw ProbeError("缺少有效时钟读数", .unavailable)
         }
+        let mach = machNum.doubleValue
+        let counter = counterNum.doubleValue
         let hit = abs(counter - mach) / mach > 0.01
         let features = context.hwSysctl.data["features"] as? [String: Int] ?? [:]
         return CheckResult(id: "HW-04", title: "ARM64 时钟一致性与指令集", category: .unofficialHardware,
@@ -168,9 +202,14 @@ public enum HardwareDetector {
         let val = (j["value"] as? String) ?? ""
         snapshot.bootargsStatus = val.isEmpty ? "可读，内容为空" : "可读，已隐藏原始参数"
 
-        let badTokens = ["amfi=", "amfi_get_out_of_my_way", "cs_enforcement_disable", "kext-dev-mode",
-                         "debug=", "serial=", "-v", "-s", "rootdev=", "rd=", "wdt=-1", "pmap_cs", "unixnu", "hackios"]
-        let matched = badTokens.filter { val.lowercased().contains($0) }
+        let lowered = val.lowercased()
+        let tokens = lowered.split(whereSeparator: \.isWhitespace).map(String.init)
+        let exactFlags = ["-v", "-s", "wdt=-1"]
+        let prefixes = ["amfi=", "debug=", "serial=", "rootdev=", "rd="]
+        let keywords = ["amfi_get_out_of_my_way", "cs_enforcement_disable", "kext-dev-mode", "pmap_cs", "unixnu", "hackios"]
+        let matched = exactFlags.filter { tokens.contains($0) } +
+            prefixes.filter { p in tokens.contains { $0.hasPrefix(p) } } +
+            keywords.filter { lowered.contains($0) }
         let hit = ok && !matched.isEmpty
         let status: CheckStatus = hit ? .hit : (val.isEmpty ? .clean : .observation)
         return CheckResult(
@@ -225,12 +264,17 @@ public enum HardwareDetector {
             }
             snapshot.gpuName = dev.name
             var families: [String] = []
+            if dev.supportsFamily(.apple2) { families.append("apple2") }
+            if dev.supportsFamily(.apple3) { families.append("apple3") }
             if dev.supportsFamily(.apple4) { families.append("apple4") }
             if dev.supportsFamily(.apple5) { families.append("apple5") }
             if dev.supportsFamily(.apple6) { families.append("apple6") }
             if dev.supportsFamily(.apple7) { families.append("apple7") }
             if dev.supportsFamily(.apple8) { families.append("apple8") }
             if #available(iOS 17.0, *), dev.supportsFamily(.apple9) { families.append("apple9") }
+            if #available(iOS 26.0, *), dev.supportsFamily(.apple10) { families.append("apple10") }
+            snapshot.maxGPUFamily = families.last.flatMap { Int($0.dropFirst(5)) }
+            snapshot.gpuMemoryLimit = dev.maxThreadgroupMemoryLength
             snapshot.gpuFamily = families.joined(separator: ",")
 
             let badTokens = ["swiftshader", "virgl", "llvmpipe", "moltenvk", "mesa", "adreno", "mali", "virtual", "qemu"]
@@ -280,31 +324,31 @@ public enum HardwareDetector {
             guard let spec = DeviceSpecs.table[snapshot.hwMachine] else { throw ProbeError("屏幕规格未收录", .unavailable) }
             do {
                 var issues: [String] = []
-                if !zip(spec.nativeWidths, spec.nativeHeights).contains(where: { $0.0 == nativeW && $0.1 == nativeH }) {
+                if !spec.panel(width: nativeW, height: nativeH) {
                     issues.append("resolution=\(nativeW)x\(nativeH)")
                 }
                 if spec.supportsP3 && gamutStr != "P3" {
                     issues.append("missing_P3")
                 }
-                if !lowPower && maxFPS != spec.maxFPS {
+                if !lowPower && maxFPS > spec.maxFPS {
                     issues.append("fps=\(maxFPS)!=\(spec.maxFPS)")
                 }
                 if !issues.isEmpty {
                     ev["issues"] = issues.joined(separator: "; ")
-                    return (true, "屏幕物理规格与 \(spec.marketingName) 不匹配", ev)
+                    return (true, "屏幕读数与 \(spec.marketingName) 不同，请复核缩放与外接屏幕", ev)
                 }
             }
-            return (false, "屏幕分辨率/色域/刷新率正常", ev)
+            return (false, "分辨率、色域及刷新率上限与规格相容", ev)
         }()
         return CheckResult(
             id: "HW-08", title: "显示屏分辨率/色域/刷新率/安全区", category: .unofficialHardware,
-            status: res.0 ? .hit : .clean, strength: res.0 ? .medium : .info,
-            score: res.0 ? 30 : 0, confidence: 0.85, layer: "Public",
+            status: res.0 ? .observation : .clean, strength: .info,
+            score: 0, confidence: 0.8, layer: "Public",
             summary: res.1, evidence: res.2, timestampMs: NativeJSON.nowMs()
         )
     }
 
-    private static func checkHW09Peripherals(context: DetectorContext) throws -> CheckResult {
+    private static func checkHW09Peripherals(context: DetectorContext, snapshot: inout HardwareSnapshot) throws -> CheckResult {
         let res = try { () throws -> (Bool, String, [String: String]) in
             let la = LAContext()
             var authErr: NSError?
@@ -316,6 +360,7 @@ public enum HardwareDetector {
             case .opticID: bioStr = "opticID"
             default: bioStr = "none"
             }
+            if bioStr != "none" { snapshot.biometry = bioStr }
             let haptics = CHHapticEngine.capabilitiesForHardware().supportsHaptics
             let nfc = NFCNDEFReaderSession.readingAvailable
             let mm = CMMotionManager()
@@ -338,7 +383,7 @@ public enum HardwareDetector {
                 var missing: [String] = []
                 if spec.supportsHaptics && !haptics { missing.append("haptics") }
                 // NFC and biometry availability can reflect entitlements or user policy.
-                if !accel || !gyro { missing.append("motion") }
+                if !accel || !gyro { throw ProbeError("运动能力暂不可读", .insufficientData) }
                 if spec.hasBiometry != "none" && bioStr != "none" && bioStr != spec.hasBiometry {
                     missing.append("biometry(\(bioStr)!=\(spec.hasBiometry))")
                 }
@@ -469,25 +514,26 @@ public enum HardwareDetector {
         )
     }
 
-    private static func checkHW14StorageAndMod(context: DetectorContext) throws -> CheckResult {
-        let res = try { () throws -> (Bool, [String: String]) in
-            var totalGB = 0.0
-            if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
-               let bytes = (attrs[.systemSize] as? NSNumber)?.doubleValue {
-                totalGB = bytes / 1_000_000_000.0
-            }
-            guard totalGB > 0 else { throw ProbeError("存储容量读取失败") }
-            let nearValid = DeviceSpecs.validStorageTiersGB.contains { abs(totalGB - $0) / $0 < 0.16 }
-            let ev = ["total_decimal_gb": String(format: "%.1f", totalGB), "near_official_tier": "\(nearValid)"]
-            let hit = !context.isSimulator && !context.isMac && totalGB > 0 && !nearValid
-            return (hit, ev)
-        }()
-        return CheckResult(
-            id: "HW-14", title: "存储 SKU 档位与改码补偿检查", category: .unofficialHardware,
-            status: res.0 ? .hit : .clean, strength: res.0 ? .medium : .info,
-            score: res.0 ? 20 : 0, confidence: 0.65, layer: "NonRoot-Limit+Opt-Server",
-            summary: res.0 ? "存储总容量偏离官方 SKU 档位" : "存储容量处于官方常见 SKU 区间",
-            evidence: res.1, timestampMs: NativeJSON.nowMs()
-        )
+    private static func checkHW14StorageAndMod(context: DetectorContext, snapshot: inout HardwareSnapshot) throws -> CheckResult {
+        let spec = try FactoryChecks.spec(context)
+        let url = URL(fileURLWithPath: NSHomeDirectory())
+        let attrs = try FileManager.default.attributesOfFileSystem(forPath: url.path)
+        guard let bytes = (attrs[.systemSize] as? NSNumber)?.doubleValue, bytes > 0 else {
+            throw ProbeError("存储容量不可读", .insufficientData)
+        }
+        let decimalGB = bytes / 1_000_000_000.0
+        snapshot.storageDecimalGB = decimalGB
+        let second = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity
+        var ev = ["apfs_gb": String(format: "%.1f", decimalGB),
+                  "official_gb": spec.storageTiers.map(String.init).joined(separator: " / ")]
+        guard let tier = DeviceSpecs.storageTier(decimalGB: decimalGB),
+              second.map({ DeviceSpecs.storageTier(decimalGB: Double($0) / 1e9) == tier }) ?? true else {
+            return .note("HW-14", "存储容量档位", .insufficientData, "卷容量无法可靠映射标称档位", evidence: ev)
+        }
+        snapshot.storageGB = tier
+        ev["estimated_gb"] = String(tier)
+        let match = spec.storageTiers.contains(tier)
+        return .note("HW-14", "存储容量档位", match ? .clean : .observation,
+                     match ? "本机卷容量接近 \(tier) GB 配置" : "该机型未列出 \(tier) GB，需核对实际存储与卷划分", evidence: ev)
     }
 }

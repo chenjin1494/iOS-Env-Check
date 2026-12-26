@@ -29,6 +29,10 @@ public struct InteractionStatsSnapshot: Sendable {
     public var keyboardShowCount: Int = 0
     public var backgroundInteractionCount: Int = 0
     public var motionSamples: Int = 0
+    public var pairedMotionCount = 0
+    public var invalidMotionCount = 0
+    public var pairedMotionSkewMs: Double = 0
+    public var accelerationResidual: Double = 0
     public var accelMagnitudeMean: Double = 0
     public var accelStdDevMax: Double = 0
     public var accelExactRepeatCount: Int = 0
@@ -51,6 +55,7 @@ public final class InteractionMonitor {
     private var tapTimes: [TimeInterval] = []
     private var swipeResiduals: [Double] = []
     private var motionRing: [MotionSample] = []
+    private var fusedRing: [MotionSample] = []
     private var couplingRatios: [Double] = []
 
     private var touchCount = 0
@@ -106,6 +111,19 @@ public final class InteractionMonitor {
                 }
             }
         }
+        if motionManager.isDeviceMotionAvailable {
+            motionManager.deviceMotionUpdateInterval = 0.05
+            motionManager.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
+                guard let data else { return }
+                let g = data.gravity, u = data.userAcceleration
+                let reading = MotionSample(timestamp: data.timestamp, ax: g.x + u.x, ay: g.y + u.y, az: g.z + u.z)
+                MainActor.assumeIsolated {
+                    guard let self, self.isRunning, self.generation == token else { return }
+                    self.fusedRing.append(reading)
+                    if self.fusedRing.count > 64 { self.fusedRing.removeFirst() }
+                }
+            }
+        }
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -122,6 +140,8 @@ public final class InteractionMonitor {
         tickTask?.cancel()
         tickTask = nil
         motionManager.stopAccelerometerUpdates()
+        motionManager.stopDeviceMotionUpdates()
+        fusedRing.removeAll()
         UIDevice.current.endGeneratingDeviceOrientationNotifications()
         activeTouches.removeAll()
         motionRing.removeAll()
@@ -297,6 +317,26 @@ public final class InteractionMonitor {
             s.couplingRatio = couplingRatios.reduce(0, +) / Double(couplingRatios.count)
         }
 
+        // Compare raw acceleration with the nearest fused gravity + user acceleration.
+        // Both APIs use monotonic sensor time. Keep only bounded foreground samples.
+        var skews: [Double] = [], residuals: [Double] = []
+        for series in [motionRing, fusedRing] {
+            s.invalidMotionCount += zip(series, series.dropFirst()).filter { $0.timestamp >= $1.timestamp }.count
+        }
+        for f in fusedRing {
+            guard let a = motionRing.min(by: { abs($0.timestamp - f.timestamp) < abs($1.timestamp - f.timestamp) }) else { continue }
+            let skew = abs(a.timestamp - f.timestamp)
+            let distance = hypot(hypot(a.ax - f.ax, a.ay - f.ay), a.az - f.az)
+            guard skew.isFinite && distance.isFinite else { s.invalidMotionCount += 1; continue }
+            guard skew <= 0.05 else { continue }
+            skews.append(skew * 1000)
+            residuals.append(distance)
+        }
+        s.pairedMotionCount = skews.count
+        if !skews.isEmpty {
+            s.pairedMotionSkewMs = skews.sorted()[skews.count / 2]
+            s.accelerationResidual = residuals.sorted()[residuals.count / 2]
+        }
         s.motionSamples = motionRing.count
         if let last = motionRing.last, ProcessInfo.processInfo.systemUptime - last.timestamp <= 1 {
             let mags = motionRing.map { sqrt($0.ax * $0.ax + $0.ay * $0.ay + $0.az * $0.az) }

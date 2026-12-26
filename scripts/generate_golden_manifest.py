@@ -114,7 +114,7 @@ def build_manifest(app_dir):
                     frameworks[rel] = sha256_file(fw_bin)
 
     resources = {}
-    for name in ("Assets.car",):
+    for name in ("Assets.car", "DeviceCatalog.json", "FirmwareCatalog.json", "AppleDB-LICENSE.txt"):
         p = os.path.join(app_dir, name)
         if os.path.isfile(p):
             resources[name] = sha256_file(p)

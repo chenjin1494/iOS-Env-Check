@@ -6,7 +6,7 @@ import UIKit
 struct DeviceUIState: Sendable {
     let isPhone, captured, switchControl, assistiveTouch, voiceOver, guidedAccess: Bool
     let screens, nativeWidth, nativeHeight, maxFPS: Int
-    let scale, safeTop, safeBottom: Double
+    let scale, safeTop, safeBottom, pointWidth, pointHeight, uiScale: Double
     let sceneCapture, gamut, bounds, nativeBounds: String
     let batteryState: UIDevice.BatteryState
     let batteryLevel: Float
@@ -37,6 +37,9 @@ struct DeviceUIState: Sendable {
         nativeWidth = Int(min(sc.nativeBounds.width, sc.nativeBounds.height).rounded())
         nativeHeight = Int(max(sc.nativeBounds.width, sc.nativeBounds.height).rounded())
         scale = Double(sc.nativeScale)
+        pointWidth = Double(sc.bounds.width)
+        pointHeight = Double(sc.bounds.height)
+        uiScale = Double(sc.scale)
         maxFPS = sc.maximumFramesPerSecond
         gamut = sc.traitCollection.displayGamut == .P3 ? "P3" : "sRGB"
         switchControl = UIAccessibility.isSwitchControlRunning
@@ -61,6 +64,8 @@ struct ScanInput: Sendable {
     let locations: [CLLocation]
     let locationAuthorized: Bool
     let live: LiveResult?
+    let attest: AttestationSample?
+    let managedChallenge: ManagedChallenge?
     let web: ActiveSample?
     let biometry: ActiveSample?
     let stats: InteractionStatsSnapshot
@@ -69,6 +74,10 @@ struct ScanInput: Sendable {
 // Constructed and consumed on the same worker. Untyped native JSON never crosses actors.
 public struct DetectorContext {
     let ui: DeviceUIState
+    let attest: AttestationSample?
+    let managedChallenge: ManagedChallenge?
+    let history: HistoryState
+    let stats: InteractionStatsSnapshot
     let isSimulator: Bool
     let isMac: Bool
     let goldenManifest: GoldenManifest?
@@ -100,6 +109,10 @@ public struct DetectorContext {
         #endif
         isMac = ProcessInfo.processInfo.isiOSAppOnMac || ProcessInfo.processInfo.isMacCatalystApp
         ui = input.ui
+        attest = input.attest
+        managedChallenge = input.managedChallenge
+        history = HistoryVault.load(protectedData: input.protectedData)
+        stats = input.stats
         systemVersion = input.systemVersion
         protectedData = input.protectedData
         locationAuthorized = input.locationAuthorized
@@ -128,6 +141,7 @@ public struct DetectorContext {
         hwSysctl = ProbeSample {
             try NativeJSON.consume(env_hardware_sysctl_json(), requiring: [
                 "hw_machine", "hw_model", "memsize", "ncpu", "osversion", "osrelease", "uname_machine",
+                "l1icachesize", "l1dcachesize", "l2cachesize", "physicalcpu", "logicalcpu",
                 "pagesize", "cachelinesize", "p_cores", "e_cores", "features", "kern_version", "mach_freq_hz"
             ])
         }
@@ -175,15 +189,25 @@ enum ScanWorker {
         rows += HardwareDetector.runAll(config: config, context: context, snapshot: &hardware)
         guard !Task.isCancelled else { return nil }
         rows += RuntimeDetector.runAll(config: config, context: context, carrier: &carrier)
-        rows += TrollStoreDetector.runAll(config: config, context: context, carrier: &carrier)
+        let distribution = TrollStoreDetector.runAll(config: config, context: context, carrier: &carrier)
+        rows.append(RuntimeDetector.externalManifest(config: config, carrier: carrier))
+        rows += distribution
         rows += OSIntegrityDetector.runAll(config: config, context: context, carrier: carrier, snapshot: &hardware)
         guard !Task.isCancelled else { return nil }
-        rows += NetworkProxyDetector.runAll(config: config, live: input.live)
+        rows += NetworkProxyDetector.runAll(config: config, live: input.live, attestation: input.attest)
         rows += VirtualizationDetector.runAll(context: context, stats: input.stats)
         rows += AutomationDetector.runAll(context: context, stats: input.stats)
+        let reading = DeviceReading(hardware)
+        let eligible = context.history.mayEnroll && DeviceHistoryDetector.eligible(reading, prior: rows)
+        rows += DeviceHistoryDetector.runAll(state: context.history, reading: reading, eligible: eligible)
         rows += SelfIntegrityDetector.runAll(priorResults: rows, config: config, carrier: carrier)
         guard !Task.isCancelled else { return nil }
-        return ReportExporter.finalize(rows, scanID: input.id, config: config, carrier: carrier,
+        var outcome = ReportExporter.finalize(rows, scanID: input.id, config: config, carrier: carrier,
             hardware: hardware, sharedProbeUs: context.sharedProbeUs, protectedData: input.protectedData)
+        outcome.historyState = context.history
+        outcome.reading = reading
+        outcome.canEnroll = eligible && outcome.report.coverage.validIDs &&
+            rows.filter { ["SELF-01", "SELF-08"].contains($0.id) && $0.status == .clean }.count == 2
+        return outcome
     }
 }

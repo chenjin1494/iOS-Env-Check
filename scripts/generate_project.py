@@ -28,12 +28,19 @@ SWIFT_FILES = [
     "iOSEnvCheck/Core/Obfuscation.swift",
     "iOSEnvCheck/Core/GoldenManifest.swift",
     "iOSEnvCheck/Core/DeviceSpecs.swift",
+    "iOSEnvCheck/Core/CatalogPins.swift",
+    "iOSEnvCheck/Core/DeviceHistory.swift",
+    "iOSEnvCheck/Core/AppAttestation.swift",
+    "iOSEnvCheck/Core/TrustEvidence.swift",
     "iOSEnvCheck/Core/ScoringEngine.swift",
     "iOSEnvCheck/Core/InteractionMonitor.swift",
     "iOSEnvCheck/Core/ReportExporter.swift",
     "iOSEnvCheck/Core/ScanCoordinator.swift",
     "iOSEnvCheck/Detectors/JailbreakDetector.swift",
     "iOSEnvCheck/Detectors/HardwareDetector.swift",
+    "iOSEnvCheck/Detectors/FactoryChecks.swift",
+    "iOSEnvCheck/Detectors/FirmwareChecks.swift",
+    "iOSEnvCheck/Detectors/DeviceHistoryDetector.swift",
     "iOSEnvCheck/Detectors/RuntimeDetector.swift",
     "iOSEnvCheck/Detectors/TrollStoreDetector.swift",
     "iOSEnvCheck/Detectors/OSIntegrityDetector.swift",
@@ -48,6 +55,7 @@ SWIFT_FILES = [
     "iOSEnvCheck/UI/ChecksListView.swift",
     "iOSEnvCheck/UI/CarrierView.swift",
     "iOSEnvCheck/UI/HardwareMatrixView.swift",
+    "iOSEnvCheck/UI/DeviceCatalogView.swift",
     "iOSEnvCheck/UI/ToolsView.swift",
 ]
 
@@ -67,6 +75,9 @@ HEADER_FILES = [
 
 RESOURCE_FILES = [
     ("iOSEnvCheck/Assets.xcassets", "folder.assetcatalog"),
+    ("iOSEnvCheck/Resources/DeviceCatalog.json", "text.json"),
+    ("iOSEnvCheck/Resources/FirmwareCatalog.json", "text.json"),
+    ("iOSEnvCheck/Resources/AppleDB-LICENSE.txt", "text"),
 ]
 
 INFO_FILES = [
@@ -133,6 +144,7 @@ def group_children(paths):
 
 
 subgroups = {
+    "Resources": [p for p, _ in RESOURCE_FILES if p.startswith("iOSEnvCheck/Resources/")],
     "App": [p for p in SOURCE_FILES if p.startswith("iOSEnvCheck/App/")],
     "Core": [p for p in SOURCE_FILES if p.startswith("iOSEnvCheck/Core/")],
     "Detectors": [p for p in SOURCE_FILES if p.startswith("iOSEnvCheck/Detectors/")],
@@ -161,6 +173,7 @@ group_blocks.append(f"""\t\t{app_root_grp} /* iOSEnvCheck */ = {{
 \t\t\t\t{uid('grp:Detectors')} /* Detectors */,
 \t\t\t\t{uid('grp:Native')} /* Native */,
 \t\t\t\t{uid('grp:UI')} /* UI */,
+\t\t\t\t{uid('grp:Resources')} /* Resources */,
 \t\t\t\t{uid('fr:iOSEnvCheck/Assets.xcassets')} /* Assets.xcassets */,
 \t\t\t\t{uid('fr:iOSEnvCheck/Info.plist')} /* Info.plist */,
 \t\t\t\t{uid('fr:iOSEnvCheck/iOSEnvCheck.entitlements')} /* iOSEnvCheck.entitlements */,
@@ -302,6 +315,9 @@ pbxproj = f"""// !$*UTF8*$!
 				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
 				"$(SRCROOT)/iOSEnvCheck/Assets.xcassets",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DeviceCatalog.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/FirmwareCatalog.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppleDB-LICENSE.txt",
 			);
 			name = "Generate GoldenManifest";
 			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoldenManifest.json",);

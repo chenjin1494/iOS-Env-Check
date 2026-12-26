@@ -23,6 +23,7 @@ public struct ChecksListView: View {
         case hits = "异常"
         case incomplete = "跳过/错误"
         case carrier = "载体"
+        case observations = "仅记录"
         var id: String { rawValue }
     }
 
@@ -34,8 +35,8 @@ public struct ChecksListView: View {
             case .all: break
             case .hits: if r.status != .hit { return false }
             case .incomplete:
-                let set: Set<CheckStatus> = [.skippedPermission, .skippedEntitlement, .skippedOffline, .errorAPI, .unavailable, .insufficientData, .notRun]
-                if !set.contains(r.status) { return false }
+                if r.status.completed { return false }
+            case .observations: if r.status != .observation { return false }
             case .carrier:
                 if r.status != .carrierNote { return false }
             }
@@ -129,7 +130,7 @@ public struct ChecksListView: View {
                         EmptyStateCard(
                             symbol: "checklist",
                             title: coordinator.report == nil ? "等待扫描结果" : "未选中检测项",
-                            subtitle: coordinator.report == nil ? "扫描完成后自动展示全部 101 项检测" : "从左侧选择任意条目查看原始证据",
+                            subtitle: coordinator.report == nil ? "扫描完成后自动展示全部 \(CheckCatalog.ids.count) 项检测" : "从左侧选择任意条目查看原始证据",
                             showProgress: coordinator.report == nil
                         )
                         .padding(32)
@@ -160,7 +161,7 @@ public struct ChecksListView: View {
                     EmptyStateCard(
                         symbol: "line.3.horizontal.decrease.circle",
                         title: coordinator.report == nil ? "等待扫描结果" : "没有匹配的检测项",
-                        subtitle: coordinator.report == nil ? "首次检测完成后将显示全部 101 项" : "尝试切换分类、状态筛选或清空搜索关键字",
+                        subtitle: coordinator.report == nil ? "首次检测完成后将显示全部 \(CheckCatalog.ids.count) 项" : "尝试切换分类、状态筛选或清空搜索关键字",
                         showProgress: coordinator.report == nil
                     )
                     .padding(20)

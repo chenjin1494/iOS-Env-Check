@@ -22,7 +22,8 @@ public struct GoldenManifest: Codable {
               !manifest.loadDylibs.isEmpty, !manifest.infoPlistPin.isEmpty,
               manifest.textSectionSHA256.count == 64,
               manifest.textSectionSHA256.allSatisfy(\.isHexDigit),
-              manifest.resourcesSHA256.keys.allSatisfy({ $0 == "Assets.car" }) else { return nil }
+              Set(manifest.resourcesSHA256.keys).subtracting(["Assets.car"]) == Set(CatalogPins.digests.keys),
+              manifest.resourcesSHA256.values.allSatisfy({ $0.utf8.count == 64 && $0.allSatisfy(\.isHexDigit) }) else { return nil }
         return manifest
     }
 }

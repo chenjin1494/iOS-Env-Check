@@ -17,14 +17,14 @@ public enum ScoringEngine {
     // A result has a single primary chain. The five sums are reconciled to the displayed total.
     static func chain(_ id: String) -> Chain {
         switch id {
-        case "RT-14", "RT-15", "RT-16", "HW-01", "SELF-03", "OS-06": return .identity
-        case "OS-03", "OS-09": return .hardware
+        case "RT-17", "NET-10", "OS-20", "SELF-07", "SELF-08", "SELF-10", "RT-14", "RT-15", "RT-16", "HW-01", "SELF-03", "OS-06": return .identity
+        case "OS-03", "OS-09", "OS-12", "OS-14", "OS-18": return .hardware
         case "OS-05", "OS-08", "JB-11": return .network
         case "OS-10", "VM-04": return .behavior
         default:
             switch CheckCatalog.category(id) {
             case .trollStore: return .identity
-            case .unofficialHardware, .virtualizationSpoof: return .hardware
+            case .unofficialHardware, .virtualizationSpoof, .deviceHistory: return .hardware
             case .networkProxy: return .network
             case .automationBehavior: return .behavior
             default: return .runtime
@@ -38,7 +38,14 @@ public enum ScoringEngine {
         case "JB-10", "RT-01", "AUTO-01": return "images"
         case "JB-08", "AUTO-05": return "ports"
         case "TS-04", "RT-15": return "signing"
-        case "SELF-02": return "derived"
+        case "HW-03", "HW-14", "HW-19", "DEV-02", "DEV-03", "DEV-04": return "configuration"
+        case "HW-07", "HW-20", "HW-21", "DEV-05": return "gpu"
+        case "HW-08", "HW-23", "DEV-07": return "display"
+        case "HW-24", "HW-25", "HW-26", "DEV-06": return "camera"
+        case "HW-09", "HW-27", "DEV-08": return "peripherals"
+        case "OS-12", "OS-13", "OS-14", "OS-17", "HW-10": return "firmware"
+        case "HW-30", "OS-09", "OS-18", "DEV-09", "SELF-02": return "derived"
+        case "RT-16", "RT-17", "SELF-07", "SELF-08": return "manifest"
         default: return r.id
         }
     }
@@ -88,7 +95,7 @@ public enum ScoringEngine {
         let level: RiskLevel
         if total >= 80 || hits.contains(where: { results[$0].strength == .critical }) { level = .high }
         else if total >= 40 { level = .medium }
-        else if total >= 15 { level = .low }
+        else if total >= 15 || !hits.isEmpty && coverage.sufficient { level = .low }
         else if !coverage.sufficient { level = .incomplete }
         else { level = .safe }
         return (results, total, level, chains)

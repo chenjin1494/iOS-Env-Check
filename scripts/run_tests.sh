@@ -8,6 +8,7 @@ export PYTHONDONTWRITEBYTECODE=1
 WORK="$(mktemp -d -t envcheck_tests)"
 trap 'rm -rf -- "$WORK"' EXIT
 python3 scripts/generate_project.py --check
+python3 scripts/check_devices.py
 python3 tests/check_catalog.py
 python3 scripts/verify_ipa.py "$IPA"
 unzip -p "$IPA" Payload/iOSEnvCheck.app/iOSEnvCheck > "$WORK/unsigned"
@@ -25,8 +26,8 @@ xcrun clang -Wall -Wextra -Werror -Wno-deprecated-declarations -I iOSEnvCheck/Na
   -framework CoreFoundation -lobjc -o "$WORK/native_smoke"
 "$WORK/native_smoke" > "$WORK/smoke.jsonl"
 xcrun swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors -j 2 \
-  iOSEnvCheck/Core/{CheckExecution,ProbeValidation,Models,DeviceSpecs,GoldenManifest,NetworkChecks,ScanState,ReportExporter,ScoringEngine}.swift \
-  iOSEnvCheck/Detectors/{SelfIntegrityDetector,NetworkProxyDetector}.swift \
+  iOSEnvCheck/Core/{CheckExecution,ProbeValidation,Models,DeviceSpecs,DeviceHistory,CatalogPins,TrustEvidence,GoldenManifest,NetworkChecks,ScanState,ReportExporter,ScoringEngine}.swift \
+  iOSEnvCheck/Detectors/{SelfIntegrityDetector,NetworkProxyDetector,DeviceHistoryDetector,FirmwareChecks}.swift \
   tests/HostStubs.swift tests/Regression.swift -o "$WORK/regression"
 "$WORK/regression" "$WORK"
 xcrun swiftc -swift-version 6 -warnings-as-errors scripts/verify_report.swift -o "$WORK/verify"

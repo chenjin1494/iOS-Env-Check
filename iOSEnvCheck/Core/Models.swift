@@ -9,6 +9,7 @@ public enum AnomalyCategory: String, Codable, CaseIterable, Identifiable, Sendab
     case networkProxy = "NET"
     case virtualizationSpoof = "VM"
     case automationBehavior = "AUTO"
+    case deviceHistory = "DEV"
     case selfIntegrity = "SELF"
 
     public var id: String { rawValue }
@@ -23,6 +24,7 @@ public enum AnomalyCategory: String, Codable, CaseIterable, Identifiable, Sendab
         case .networkProxy: return "网络与代理"
         case .virtualizationSpoof: return "虚拟化与伪造"
         case .automationBehavior: return "自动化与行为"
+        case .deviceHistory: return "本机硬件基线"
         case .selfIntegrity: return "检测器自校验"
         }
     }
@@ -37,6 +39,7 @@ public enum AnomalyCategory: String, Codable, CaseIterable, Identifiable, Sendab
         case .networkProxy: return "network"
         case .virtualizationSpoof: return "desktopcomputer"
         case .automationBehavior: return "hand.tap"
+        case .deviceHistory: return "clock.arrow.circlepath"
         case .selfIntegrity: return "eye.trianglebadge.exclamationmark"
         }
     }
@@ -166,6 +169,9 @@ public struct ScanConfig: Codable, Sendable, Equatable {
     public var allowDebugEnvironment: Bool = false
     public var enableNetworkProbes = false
     public var certificatePin = ""
+    public var manifestPin = ""
+    public var enableAttestation = false
+    public var managedPublicKey = ""
     public var bindingFields: [String] {
         [("Bundle ID", expectedBundleID), ("Team ID", expectedTeamID), ("CDHash", expectedCDHash)]
             .compactMap { $0.1.isEmpty ? nil : $0.0 }
@@ -176,6 +182,12 @@ public struct ScanConfig: Codable, Sendable, Equatable {
 }
 
 public struct HardwareSnapshot: Codable, Sendable {
+    public var storageGB: Int?
+    public var storageDecimalGB: Double?
+    public var cameraLenses: [String]?
+    public var biometry: String?
+    public var maxGPUFamily: Int?
+    public var gpuMemoryLimit: Int?
     public var hwMachine: String = ""
     public var hwModel: String = ""
     public var marketingName: String = ""

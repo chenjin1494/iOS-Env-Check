@@ -6,6 +6,7 @@ SCHEME="iOSEnvCheck"
 OUT_IPA="$BUILD_DIR/iOSEnvCheck-unsigned.ipa"
 export PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$BUILD_DIR"
+python3 "$ROOT_DIR/scripts/check_devices.py"
 python3 "$ROOT_DIR/scripts/generate_project.py" --check
 STAGE="$(mktemp -d "$BUILD_DIR/.unsigned.XXXXXXXX")"
 trap 'rm -rf -- "$STAGE"' EXIT

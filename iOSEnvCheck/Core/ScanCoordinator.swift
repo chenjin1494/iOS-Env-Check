@@ -21,6 +21,12 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
     @Published private(set) var authenticating = false
     @Published private(set) var webRunning = false
     @Published private(set) var exportError: String?
+    @Published private(set) var canEnroll = false
+    @Published private(set) var mayResetHistory = false
+    @Published private(set) var historyBusy = false
+    @Published private(set) var historyMessage = ""
+    private var candidate: DeviceReading?
+    private var historyWrite: Task<Void, Never>?
     private var queue = ScanQueue()
     private var worker: Task<ScanOutcome?, Never>?
     private var background = false
@@ -29,6 +35,11 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
     private var locationSamples: [CLLocation] = []
     private var locationWindow: LocationWindow?
     private var locationTimer: Task<Void, Never>?
+    @Published private(set) var attesting = false
+    @Published private(set) var attestationStatus = "未执行"
+    @Published private(set) var managedChallenge: ManagedChallenge?
+    private var attestation: AttestationSample?
+    private var attestationTask: Task<Void, Never>?
     private var networkTask: URLSessionTask?
     private var networkID: UUID?
     private var live: LiveResult?
@@ -39,12 +50,15 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
     private var authTask: Task<Void, Never>?
 
     var canShare: Bool {
-        !background && !isScanning && !sampling && !networking && !authenticating && !webRunning && exportData != nil
+        !background && !isScanning && !attesting && !sampling && !networking && !authenticating && !webRunning && exportData != nil
     }
 
     private override init() {
         super.init()
         ExportFiles.removeAbandoned()
+        // v1.0 summaries had no manual confirmation and are not trusted baselines.
+        UserDefaults.standard.removeObject(forKey: "envcheck.history.baseline.v1")
+        UserDefaults.standard.removeObject(forKey: "envcheck.history.baseline.v2")
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
     }
@@ -57,6 +71,8 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
             next.dnsProbeHost != config.dnsProbeHost {
             stopNetwork()
         }
+        if config.managedPublicKey != next.managedPublicKey { managedChallenge = nil }
+        if config != next { stopAttestation() }
         config = next
         runScan()
     }
@@ -79,8 +95,13 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
             protectedData: UIApplication.shared.isProtectedDataAvailable,
             locations: sampling ? [] : locationSamples, locationAuthorized: locationAuthorized,
             live: live?.matches(config, now: now) == true ? live : nil,
+            attest: attestation?.matches(config, now: now) == true ? attestation : nil, managedChallenge: managedChallenge,
             web: web?.current, biometry: biometry?.current, stats: InteractionMonitor.shared.snapshot())
-        let task = Task.detached(priority: .userInitiated) { ScanWorker.perform(input) }
+        let priorWrite = historyWrite
+        let task = Task.detached(priority: .userInitiated) {
+            await priorWrite?.value
+            return ScanWorker.perform(input)
+        }
         worker = task
         Task {
             let result = await task.value
@@ -93,10 +114,54 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
             }
             if !background, !task.isCancelled, let result {
                 report = result.report
+                canEnroll = result.canEnroll
+                mayResetHistory = result.historyState.mayReset
+                candidate = canEnroll ? result.reading : nil
+                if let old = result.historyState.history, let reading = result.reading,
+                   let next = old.appending(reading), result.report.coverage.validIDs,
+                   result.report.results.contains(where: { $0.id == "SELF-08" && $0.status == .clean }) {
+                    persistHistory(next, replacing: old, rescan: false)
+                }
                 exportData = result.exportData
                 if exportData == nil { exportError = "检测目录或报告编码异常，无法导出。" }
             }
             isScanning = false
+        }
+    }
+
+    func confirmHistory(for id: UUID) {
+        guard canEnroll, !isScanning, !historyBusy, !background, report?.scanID == id, let candidate,
+              ActiveSample.isFresh(candidate.time) else {
+            historyMessage = "候选记录已过期，请重新扫描后核对。"
+            return
+        }
+        persistHistory(DeviceHistory(candidate), replacing: nil, rescan: true)
+    }
+
+    func resetHistory() {
+        guard mayResetHistory, !isScanning, !historyBusy, !background else { return }
+        persistHistory(nil, replacing: nil, rescan: true)
+    }
+
+    private func persistHistory(_ next: DeviceHistory?, replacing old: DeviceHistory?, rescan: Bool) {
+        historyBusy = true
+        let operation = Task.detached(priority: .utility) { () -> Bool in
+            do {
+                if let next { try HistoryVault.save(next, replacing: old) }
+                else { try HistoryVault.reset() }
+                return true
+            } catch { return false }
+        }
+        historyWrite = Task { [weak self] in
+            let ok = await operation.value
+            guard let self else { return }
+            self.historyBusy = false
+            self.historyWrite = nil
+            if !ok { self.historyMessage = "本机记录操作未完成，请解锁并检查钥匙串权限。" }
+            else if rescan {
+                self.historyMessage = next == nil ? "已清除本机基线及本地密钥。" : "已保存用户确认的基线。"
+                self.runScan()
+            }
         }
     }
 
@@ -109,6 +174,7 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
 
     func enterBackground() {
         background = true
+        stopAttestation()
         worker?.cancel()
         exportData = nil
         stopNetwork()
@@ -193,6 +259,46 @@ public final class ScanCoordinator: NSObject, ObservableObject, @preconcurrency 
         sampling = false
         locationStatus = message
         runScan()
+    }
+
+    func newManagedChallenge() {
+        guard !background, !config.managedPublicKey.isEmpty else { return }
+        managedChallenge = ManagedChallenge()
+        runScan()
+    }
+
+    private func stopAttestation() {
+        attestationTask?.cancel()
+        attestationTask = nil
+        attestation = nil
+        attesting = false
+        attestationStatus = "未执行"
+    }
+
+    func requestAttestation() {
+        guard !attesting, !background, config.enableAttestation else { return }
+        let settings = config
+        let entitled = report?.carrier.entitlements.contains("com.apple.developer.devicecheck.appattest-environment") == true
+        attesting = true
+        attestation = nil
+        attestationStatus = "正在核验一次性挑战"
+        attestationTask = Task { [weak self] in
+            let sample: AttestationSample?
+            do { sample = try await AppAttestation.request(config: settings, entitled: entitled) }
+            catch {
+                let issue = error as? ProbeError ?? ProbeError("未能完成证明，请核对网络、签名权限及后端配置", .unavailable)
+                sample = (try? settings.httpsTarget()).map {
+                    AttestationSample(target: $0, pin: settings.certificatePin, time: Date(), counter: 0,
+                                      challengeAccepted: false, status: issue.status, summary: issue.reason)
+                }
+            }
+            guard let self, !Task.isCancelled, !self.background, self.config == settings else { return }
+            self.attestation = sample
+            self.attestationStatus = sample?.summary ?? "证明未完成"
+            self.attesting = false
+            self.attestationTask = nil
+            self.runScan()
+        }
     }
 
     private func stopNetwork() {

@@ -4,6 +4,9 @@ import CryptoKit
 struct ScanOutcome: Sendable {
     let report: EnvironmentReport
     let exportData: Data?
+    var reading: DeviceReading?
+    var historyState: HistoryState = .empty
+    var canEnroll = false
 }
 
 // The export schema deliberately has no place for free-form evidence, summaries,
@@ -94,7 +97,7 @@ enum ReportExporter {
             let coverage = Coverage(items)
             let assessment = ScoringEngine.assess(items)
             let hits = items.filter { $0.status == .hit }
-            return EnvironmentReport(schemaVersion: 2, generatedAtISO: generatedAt, riskLevel: assessment.level,
+            return EnvironmentReport(schemaVersion: 3, generatedAtISO: generatedAt, riskLevel: assessment.level,
                 totalScore: assessment.total, criticalHitCount: hits.filter { $0.strength == .critical }.count,
                 strongHitCount: hits.filter { $0.strength == .strong }.count, hitCount: hits.count,
                 totalChecks: items.count, completionBitmapHex: coverage.completedBitmap, carrier: carrier,

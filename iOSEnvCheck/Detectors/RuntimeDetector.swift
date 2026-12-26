@@ -1,5 +1,6 @@
 import Foundation
 import StoreKit
+import CryptoKit
 
 public enum RuntimeDetector {
     private static let highRiskEntitlements = [
@@ -35,6 +36,26 @@ public enum RuntimeDetector {
         let code = out.first { $0.id == "RT-04" }
         carrier.baselineChecks["代码"] = code?.status ?? .unavailable
         return out
+    }
+
+    // TS-05 validates the embedded frameworks, so only run this final step after that check.
+    static func externalManifest(config: ScanConfig, carrier: CarrierProfile) -> CheckResult {
+        .run("RT-17", "外部可信构建清单") {
+            guard !config.manifestPin.isEmpty else { throw ProbeError("未提供从独立渠道获得的清单 SHA-256", .notRun) }
+            guard let file = Bundle.main.url(forResource: "GoldenManifest", withExtension: "json") else {
+                throw ProbeError("包内清单缺失", .unavailable)
+            }
+            let bytes = try Data(contentsOf: file)
+            let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            let evidence = ["manifest_sha256": digest]
+            guard digest == config.manifestPin else {
+                return .discrepancy("RT-17", "外部可信构建清单", "本包清单摘要与外部期望不同，请复核发布版本", evidence, score: 65)
+            }
+            guard carrier.goldenManifestMatched else {
+                return .note("RT-17", "外部可信构建清单", .insufficientData, "清单摘要一致，但未完成全部包内核验", evidence: evidence)
+            }
+            return .note("RT-17", "外部可信构建清单", .clean, "外部摘要和构建清单所列内容均匹配", evidence: evidence)
+        }
     }
 
     private static func checkRT01Dyld(context: DetectorContext) throws -> CheckResult {
@@ -300,7 +321,12 @@ public enum RuntimeDetector {
         let medNs = (j["median_ns"] as? NSNumber)?.uint64Value ?? 0
         let ratio = (j["ratio_max_min"] as? Double) ?? 1.0
         // 4000 simple XOR steps take ~5-50us on ARM64; >2ms median hints heavy tracing/single-step
-        let hit = medNs > 2_000_000 || ratio > 25.0
+        let process = ProcessInfo.processInfo
+        if process.isLowPowerModeEnabled || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue || ratio > 25 {
+            return .note("RT-13", "CPU 计时基准", .observation, "存在节能、温控或调度抖动，计时结果仅供参考",
+                         evidence: j.mapValues { String(describing: $0) })
+        }
+        let hit = medNs > 2_000_000
         return CheckResult(
             id: "RT-13", title: "纯 CPU 指令耗时基准 (反单步/Stalker)", category: .runtimeTamper,
             status: hit ? .hit : .clean, strength: hit ? .medium : .info,
@@ -344,7 +370,7 @@ public enum RuntimeDetector {
         guard hit || context.goldenManifest != nil else { throw ProbeError("签名页面已校验，缺少依赖基线", .unavailable) }
         return CheckResult(
             id: "RT-14", title: "Mach-O LoadCmd / LC_CODE_SIGNATURE 解析", category: .runtimeTamper,
-            status: hit ? .hit : .carrierNote, strength: hit ? .critical : .info,
+            status: hit ? .hit : .clean, strength: hit ? .critical : .info,
             score: hit ? 95 : 0, confidence: 0.99, layer: "LowLevel",
             summary: hit ? "CodeDirectory 页校验失败、依赖基线变化 或严格绑定失配" : "磁盘 Mach-O 签名页校验通过（已记录载体信息）",
             evidence: [
@@ -395,7 +421,7 @@ public enum RuntimeDetector {
         }
         return CheckResult(
             id: "RT-15", title: "csops 内核签名状态与 Entitlements", category: .runtimeTamper,
-            status: hardHit ? .hit : .carrierNote, strength: hardHit ? .critical : .info,
+            status: hardHit ? .hit : .clean, strength: hardHit ? .critical : .info,
             score: hardHit ? 95 : 0, confidence: 0.99, layer: "LowLevel",
             summary: hardHit ? "CS_VALID 缺失、CDHash 矛盾或含未授权高危私有权限" : "内核签名状态有效（flags 已写入载体信息）",
             evidence: [
@@ -488,7 +514,7 @@ public enum RuntimeDetector {
         if !res.0 && !carrier.goldenManifestLoaded { throw ProbeError("基线缺失或格式错误", .unavailable) }
         return CheckResult(
             id: "RT-16", title: "重签载体识别与 Golden Manifest 资源校验", category: .runtimeTamper,
-            status: res.0 ? .hit : .carrierNote, strength: res.0 ? .critical : .info,
+            status: res.0 ? .hit : .clean, strength: res.0 ? .critical : .info,
             score: res.0 ? 85 : 0, confidence: 0.96, layer: "Public",
             summary: res.0 ? "资源、配置或 Bundle ID 与期望值不符" : "载体信息已解析，资源与黄金基线校验完成",
             evidence: res.1, timestampMs: NativeJSON.nowMs()

@@ -27,6 +27,7 @@ public struct HardwareMatrixView: View {
                         if let h = coordinator.report?.hardware {
                             deviceHeroCard(h)
                             metricsGrid(h, columns: useTwoColumn ? 3 : 2)
+                            DeviceReferenceCard(coordinator: coordinator, snapshot: h)
                             if useTwoColumn {
                                 HStack(alignment: .top, spacing: 16) {
                                     VStack(spacing: 16) {
@@ -64,6 +65,7 @@ public struct HardwareMatrixView: View {
                             if let h = coordinator.report?.hardware {
                                 deviceHeroCard(h)
                                 metricsGrid(h, columns: 2)
+                                DeviceReferenceCard(coordinator: coordinator, snapshot: h)
                                 osAndKernelCard(h)
                                 cpuDetailCard(h)
                                 gpuDisplayCard(h)
@@ -128,11 +130,11 @@ public struct HardwareMatrixView: View {
     }
 
     private func metricsGrid(_ h: HardwareSnapshot, columns: Int) -> some View {
-        let memGB = String(format: "%.1f GB", Double(h.memBytes) / 1_073_741_824.0)
+        let memGB = String(format: "%.1f GiB", Double(h.memBytes) / 1_073_741_824.0)
         let pageOk = h.pageSize == 16384
-        let cacheOk = h.cacheLineSize == 128
+        let cacheOk = [64, 128].contains(h.cacheLineSize)
         let freqMHz = h.machFreqHz > 0 ? String(format: "%.1f MHz", h.machFreqHz / 1_000_000.0) : "—"
-        let freqOk = abs(h.machFreqHz - 24_000_000.0) <= 10_000.0
+        let freqOk = h.cntfrqHz > 0 && abs(h.machFreqHz - Double(h.cntfrqHz)) <= Double(h.cntfrqHz) * 0.01
         let gridCols = Array(repeating: GridItem(.flexible(), spacing: 10), count: columns)
         return LazyVGrid(columns: gridCols, spacing: 10) {
             MetricTile(title: "物理内存", value: memGB, symbol: "memorychip.fill", color: Theme.accent)
@@ -144,7 +146,7 @@ public struct HardwareMatrixView: View {
             )
             MetricTile(title: "系统页大小", value: "\(h.pageSize / 1024) KB", symbol: "square.split.2x2.fill", color: pageOk ? Theme.safe : Theme.high)
             MetricTile(title: "Cache Line", value: "\(h.cacheLineSize) B", symbol: "square.stack.3d.up.fill", color: cacheOk ? Theme.safe : Theme.high)
-            MetricTile(title: "Timebase 频率", value: freqMHz, symbol: "metronome.fill", color: freqOk ? Theme.safe : Theme.high)
+            MetricTile(title: "Timebase 频率", value: freqMHz, symbol: "metronome.fill", color: h.cntfrqHz == 0 ? .secondary : (freqOk ? Theme.safe : Theme.medium))
             MetricTile(title: "最大刷新 / 色域", value: "\(h.maxFPS)Hz · \(h.displayGamut)", symbol: "display", color: Theme.teal)
         }
     }

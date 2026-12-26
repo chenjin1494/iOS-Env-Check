@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from generate_golden_manifest import build_manifest
+from check_devices import validate
 
 
 def require(condition, message):
@@ -27,6 +28,8 @@ def verify_app(app):
     require(info["MinimumOSVersion"] == "15.0", "Unexpected deployment target")
     require(info["CFBundleSupportedPlatforms"] == ["iPhoneOS"], "Expected iPhoneOS, not simulator")
     require(set(info["UIDeviceFamily"]) == {1, 2}, "Must support iPhone and iPad")
+    require((info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.1.0", "2"), "Wrong release version")
+    validate(app)
     binary = app / info["CFBundleExecutable"]
     require(binary.stat().st_mode & stat.S_IXUSR, "Missing execute bit")
     header = struct.unpack_from("<8I", binary.read_bytes())
