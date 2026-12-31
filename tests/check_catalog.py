@@ -13,6 +13,7 @@ files = {
 native = "\n".join(p.read_text() for p in (src / "Native").glob("*.c"))
 worker = (src / "Core/ScanWorker.swift").read_text()
 all_ids = []
+registered_titles = {}
 for prefix, (name, count) in files.items():
     detector = name + "Detector"
     code = (src / "Detectors" / (detector + ".swift")).read_text()
@@ -33,8 +34,18 @@ for prefix, (name, count) in files.items():
     assert worker.count(detector + ".runAll(") == 1, detector
     assert "NativeJSON.measure" not in code and "durationUs: 0" not in code
     all_ids.extend(ids)
+    for check_id, title in re.findall(r'\.(?:run|note)\("([A-Z]+-\d+)", "([^"]+)"', code):
+        registered_titles.setdefault(check_id, title)
 
 assert len(all_ids) == len(set(all_ids)) == 146, collections.Counter(all_ids)
+guide = (root / "DETECTION_GUIDE.md").read_text()
+documented = re.findall(r"^\| ([A-Z]+-\d+) \| ([^|]+) \| (.+) \|$", guide, re.M)
+assert [code for code, _, _ in documented] == all_ids, "Guide IDs or order differ from the scan catalog"
+required = (src / "Core/CheckExecution.swift").read_text().split("static let required:")[1].split("]")[0]
+assert {code for code, _, note in documented if note.startswith("**必选**")} == set(re.findall(r'"([A-Z]+-\d+)"', required))
+for code, title, _ in documented:
+    assert registered_titles[code] == title, (code, title)
+
 for file in src.rglob("*.swift"):
     code = file.read_text()
     for probe, contract in re.findall(r'(env_\w+_json)\([^;{}]*?requiring: \[(.*?)\]', code, re.S):
@@ -45,4 +56,4 @@ for file in src.rglob("*.swift"):
 assert "sigaction(SIGILL" not in native
 assert "env_apply_deny_attach_json" not in native
 assert "SerialNumber" not in native and "UniqueChipID" not in native
-print("PASS all 146 registered detector IDs, native contracts, timers and data minimization")
+print("PASS all 146 registered detector IDs, guide titles and required flags, native contracts, timers and data minimization")

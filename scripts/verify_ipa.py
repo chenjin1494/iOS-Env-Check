@@ -29,6 +29,17 @@ def verify_app(app):
     require(info["CFBundleSupportedPlatforms"] == ["iPhoneOS"], "Expected iPhoneOS, not simulator")
     require(set(info["UIDeviceFamily"]) == {1, 2}, "Must support iPhone and iPad")
     require((info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.1.0", "2"), "Wrong release version")
+    for suffix in ("", "~ipad"):
+        primary = info.get("CFBundleIcons" + suffix, {}).get("CFBundlePrimaryIcon", {})
+        files = primary.get("CFBundleIconFiles", [])
+        require(files and all(any(app.glob(name + "*.png")) for name in files), "Missing primary icon")
+    if not (app / "Assets.car").is_file():
+        require((app / "EnvMark.png").is_file(), "Missing in-app mark")
+        for size, scale in ((60, 2), (60, 3), (76, 2), (83.5, 2)):
+            icon = app / f"AppIcon{size}x{size}@{scale}x.png"
+            header = icon.read_bytes()[:26]
+            require(header.startswith(b"\x89PNG\r\n\x1a\n") and header[25] == 2 and
+                    struct.unpack_from(">II", header, 16) == (int(size * scale),) * 2, "Invalid home icon")
     validate(app)
     binary = app / info["CFBundleExecutable"]
     require(binary.stat().st_mode & stat.S_IXUSR, "Missing execute bit")

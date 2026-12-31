@@ -5,6 +5,7 @@ public struct OverviewView: View {
     public var padStageWidth: CGFloat? = nil
 
     private struct ShareFile: Identifiable { let url: URL; var id: URL { url } }
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var share: ShareFile?
     @State private var pendingScan: UUID?
     @State private var confirming = false
@@ -18,7 +19,7 @@ public struct OverviewView: View {
     }
 
     private var isPadMode: Bool { padStageWidth != nil }
-    private var useTwoColumn: Bool { (padStageWidth ?? 0) >= 680 }
+    private var useTwoColumn: Bool { (padStageWidth ?? 0) >= 720 && !typeSize.isAccessibilitySize }
 
     public var body: some View {
         Group {
@@ -80,9 +81,10 @@ public struct OverviewView: View {
                                 errorBanner(error)
                             }
                             statsGrid(report: r)
+                            if !r.coverage.sufficient { coverageCard(r) }
                             chainsSection(chains: r.chains)
+                            if r.coverage.sufficient { coverageCard(r) }
                             carrierBanner(carrier: r.carrier)
-                            coverageCard(r)
                             topFindingsSection(results: r.results, columns: 1, useModal: false)
                         } else {
                             loadingState
@@ -94,10 +96,18 @@ public struct OverviewView: View {
                 }
             }
             .background(Theme.canvas.ignoresSafeArea())
-            .navigationTitle("EnvCheck")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) { shareButton }
-                ToolbarItem(placement: .navigationBarTrailing) { rescanButton }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    HStack(spacing: 9) {
+                        EnvMark(size: 30)
+                        Text("EnvCheck").font(.system(.title3, design: .rounded).bold())
+                    }
+                }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    shareButton
+                    rescanButton
+                }
             }
         }
         .navigationViewStyle(.stack)
@@ -140,9 +150,10 @@ public struct OverviewView: View {
                         } else {
                             riskHeroCard(report: r, large: false)
                             statsGrid(report: r)
+                            if !r.coverage.sufficient { coverageCard(r) }
                             chainsSection(chains: r.chains)
+                            if r.coverage.sufficient { coverageCard(r) }
                             carrierBanner(carrier: r.carrier)
-                            coverageCard(r)
                             topFindingsSection(results: r.results, columns: 1, useModal: true)
                         }
                     } else {
@@ -158,53 +169,20 @@ public struct OverviewView: View {
     }
 
     private var padHeaderBar: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("环境检测总览")
-                    .font(.largeTitle.weight(.bold))
-                Text(coordinator.report.map { "扫描批次 \($0.scanID.uuidString.prefix(8)) · \($0.configuration.networkEnabled ? "允许联网" : "离线模式")" } ?? "正在初始化检测任务…")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
+        HStack(spacing: 12) {
+            Text("环境总览")
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            HStack(spacing: 10) {
-                Button {
-                    pendingScan = coordinator.report?.scanID
-                    confirming = true
-                } label: {
-                    Label("分享脱敏报告", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .foregroundColor(coordinator.canShare ? Theme.accent : .secondary)
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.8))
-                }
-                .buttonStyle(.plain)
-                .disabled(!coordinator.canShare)
-
-                Button {
-                    coordinator.runScan()
-                } label: {
-                    HStack(spacing: 6) {
-                        if coordinator.isScanning {
-                            ProgressView().scaleEffect(0.75)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                        Text("重扫")
-                    }
+            Button {
+                pendingScan = coordinator.report?.scanID
+                confirming = true
+            } label: {
+                Label("分享脱敏报告", systemImage: "square.and.arrow.up")
                     .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .foregroundColor(.white)
-                    .background(Theme.accent)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(coordinator.isScanning)
             }
+            .buttonStyle(.bordered)
+            .disabled(!coordinator.canShare)
         }
     }
 
@@ -229,7 +207,8 @@ public struct OverviewView: View {
             if coordinator.isScanning {
                 ProgressView()
             } else {
-                Image(systemName: "arrow.clockwise")
+                Label("重扫", systemImage: "arrow.clockwise")
+                    .labelStyle(.titleAndIcon)
                     .font(.subheadline.weight(.semibold))
             }
         }
@@ -248,9 +227,9 @@ public struct OverviewView: View {
     }
 
     private var ambientHeaderGlow: some View {
-        let tint = coordinator.report.map { Theme.color(for: $0.riskLevel) } ?? Theme.accent
+        let tint = Theme.sky
         return RadialGradient(
-            colors: [tint.opacity(0.14), tint.opacity(0.0)],
+            colors: [tint.opacity(0.12), tint.opacity(0.0)],
             center: .top,
             startRadius: 10,
             endRadius: 320
@@ -291,124 +270,137 @@ public struct OverviewView: View {
     }
 
     private func riskHeroCard(report: EnvironmentReport, large: Bool) -> some View {
-        let color = Theme.color(for: report.riskLevel)
-        let isSigned = report.results.contains(where: { $0.id == "SELF-03" && $0.status == .clean })
-        return VStack(spacing: large ? 18 : 14) {
-            HStack(spacing: large ? 22 : 18) {
-                RingGauge(score: report.totalScore, color: color, size: large ? 112 : 92)
+        let signed = report.results.contains { $0.id == "SELF-03" && $0.status == .clean }
+        let coverage = report.coverage
+        let hardware = report.hardware
+        let device = hardware.marketingName.isEmpty ? hardware.hwMachine : hardware.marketingName
+        let color = Theme.onNavy(report.riskLevel)
+        let gauge = RingGauge(score: report.totalScore, color: color, size: large ? 118 : 98)
+        let assessment = VStack(alignment: .leading, spacing: 7) {
+            Text(report.riskLevel.rawValue)
+                .font((large ? Font.largeTitle : .title).bold())
+                .foregroundColor(color)
+                .minimumScaleFactor(0.78)
+            Text("发现 \(report.hitCount) 项异常")
+                .font(.subheadline.weight(.medium))
+            Label(signed ? "报告已签名" : "报告未签名", systemImage: signed ? "signature" : "doc")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.78))
+        }
+        return VStack(alignment: .leading, spacing: 15) {
+            HStack(spacing: 6) {
+                Image(systemName: hardware.hwMachine.hasPrefix("iPad") ? "ipad" : "iphone")
+                Text(device.isEmpty ? "当前设备" : device)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(shortTimestamp(report.generatedAtISO))
+                    .monospacedDigit()
+                    .layoutPriority(1)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundColor(.white.opacity(0.83))
 
-                VStack(alignment: .leading, spacing: large ? 10 : 8) {
-                    HStack(spacing: 7) {
-                        Image(systemName: Theme.symbol(for: report.riskLevel))
-                            .font((large ? Font.title3 : Font.subheadline).weight(.bold))
-                            .foregroundColor(color)
-                        Text(report.riskLevel.rawValue)
-                            .font((large ? Font.title : Font.title2).weight(.bold))
-                            .foregroundColor(color)
-                    }
-                    HStack(spacing: 6) {
-                        BadgeView(
-                            text: isSigned ? "SEP 已签" : "报告未签",
-                            color: isSigned ? Theme.teal : .secondary,
-                            icon: isSigned ? "signature" : "xmark.circle"
-                        )
-                        BadgeView(
-                            text: "\(report.hitCount) 异常",
-                            color: report.hitCount > 0 ? Theme.high : Theme.safe,
-                            icon: report.hitCount > 0 ? "bolt.fill" : "checkmark"
-                        )
-                    }
-                    Text("有效完成 \(report.coverage.completed) / \(report.coverage.expected) 项")
-                        .font(.footnote.weight(.medium))
-                        .foregroundColor(.secondary)
-                        .monospacedDigit()
+            if typeSize.isAccessibilitySize {
+                gauge.frame(maxWidth: .infinity)
+                assessment
+            } else {
+                HStack(spacing: large ? 26 : 20) {
+                    gauge
+                    assessment
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
 
-            Divider().opacity(0.6)
-
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.grid.3x3.fill")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                    Text(report.completionBitmapHex)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+            VStack(spacing: 8) {
+                HStack {
+                    Text("已完成")
+                    Spacer()
+                    Text("\(coverage.completed) / \(coverage.expected) 项").monospacedDigit()
                 }
-                Spacer()
-                Text(shortTimestamp(report.generatedAtISO))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(.secondary)
+                .font(.caption.weight(.semibold))
+                GeometryReader { geo in
+                    let fraction = CGFloat(coverage.completed) / CGFloat(max(1, coverage.expected))
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.17))
+                        Capsule().fill(LinearGradient(colors: [Theme.sky, Theme.mint],
+                                                      startPoint: .leading, endPoint: .trailing))
+                            .frame(width: geo.size.width * fraction)
+                    }
+                }
+                .frame(height: 5)
+                .accessibilityHidden(true)
             }
         }
-        .frame(maxHeight: large ? .infinity : nil)
-        .diagnosticCard(tint: color, padding: large ? 20 : 16)
+        .padding(large ? 22 : 18)
+        .frame(maxWidth: .infinity)
+        .instrumentPanel()
     }
 
     private func statsGrid(report: EnvironmentReport) -> some View {
-        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-        return LazyVGrid(columns: columns, spacing: 10) {
-            MetricTile(
-                title: "严重异常",
-                value: "\(report.criticalHitCount)",
-                symbol: "flame.fill",
-                color: report.criticalHitCount > 0 ? Theme.high : Theme.safe
-            )
-            MetricTile(
-                title: "强异常",
-                value: "\(report.strongHitCount)",
-                symbol: "exclamationmark.triangle.fill",
-                color: report.strongHitCount > 0 ? Theme.strong : Theme.safe
-            )
-            MetricTile(
-                title: "接口错误",
-                value: "\(report.coverage.failed)",
-                symbol: "bolt.slash.fill",
-                color: report.coverage.failed > 0 ? Theme.medium : Theme.teal
-            )
-            MetricTile(
-                title: "未完成/跳过",
-                value: "\(report.coverage.skipped)",
-                symbol: "clock.badge.questionmark",
-                color: report.coverage.skipped > 0 ? .secondary : Theme.safe
-            )
+        let columns = useTwoColumn || typeSize.isAccessibilitySize ? 2 : 4
+        let grid = Array(repeating: GridItem(.flexible(), spacing: 6), count: columns)
+        return LazyVGrid(columns: grid, spacing: 14) {
+            metric("严重异常", report.criticalHitCount, Theme.high, "flame.fill")
+            metric("强异常", report.strongHitCount, Theme.strong, "exclamationmark.triangle.fill")
+            metric("接口错误", report.coverage.failed, Theme.medium, "bolt.slash.fill")
+            metric("已跳过", report.coverage.skipped, Theme.indigo, "forward.end.fill")
         }
+        .diagnosticCard(padding: useTwoColumn ? 16 : 12)
+    }
+
+    private func metric(_ label: String, _ value: Int, _ tint: Color, _ symbol: String) -> some View {
+        VStack(spacing: useTwoColumn ? 8 : 5) {
+            if useTwoColumn {
+                IconChip(symbol: symbol, color: value == 0 ? Theme.teal : tint, size: 30)
+            }
+            Text("\(value)")
+                .font(.system(.title2, design: .rounded).bold())
+                .monospacedDigit()
+                .foregroundColor(value == 0 ? .primary : tint)
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundColor(.secondary)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.vertical, useTwoColumn ? 5 : 1)
+        .accessibilityElement(children: .combine)
     }
 
     private func chainsSection(chains: [ChainAssessment]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderView("五链一致性评估", symbol: "point.3.connected.trianglepath.dotted", color: Theme.accent, trailing: "5 链")
-            VStack(spacing: 10) {
-                ForEach(chains) { c in
-                    let col = Theme.color(for: c.status)
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(c.name).font(.subheadline.weight(.semibold))
-                            Spacer()
-                            BadgeView(text: "\(c.status.rawValue) · \(c.score)", color: col)
-                        }
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(col.opacity(0.14))
-                                Capsule()
-                                    .fill(Theme.gradient(for: col))
-                                    .frame(width: c.score == 0 ? 0 : max(6, geo.size.width * CGFloat(c.score) / 100.0))
-                                    .animation(.spring(response: 0.55, dampingFraction: 0.82), value: c.score)
-                            }
-                        }
-                        .frame(height: 7)
-                        Text(c.note).font(.caption2).foregroundColor(.secondary)
-                    }
-                    .padding(11)
-                    .background(Theme.elevated.opacity(0.55))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            SectionHeaderView("分项风险", symbol: "chart.bar.fill", trailing: "计入总分")
+                .padding(.bottom, 6)
+            ForEach(chains) { chain in
+                if chain.id != chains.first?.id { Divider().padding(.leading, 46) }
+                chainRow(chain)
             }
         }
         .diagnosticCard()
+    }
+
+    private func chainRow(_ chain: ChainAssessment) -> some View {
+        let symbols = ["identity": "person.crop.circle", "hardware": "cpu", "runtime": "waveform.path.ecg",
+                       "network": "network", "behavior": "hand.tap.fill"]
+        let tint = Theme.color(for: chain.status)
+        return HStack(spacing: 11) {
+            IconChip(symbol: symbols[chain.id] ?? "circle", color: tint, size: 35)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(chain.name).font(.subheadline.weight(.semibold))
+                Text(chain.note)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("\(chain.score) 分").font(.system(.subheadline, design: .rounded).bold())
+                    .monospacedDigit()
+                Text(chain.status.rawValue).font(.caption.weight(.medium)).foregroundColor(tint)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 
     private func carrierBanner(carrier: CarrierProfile) -> some View {
@@ -417,8 +409,8 @@ public struct OverviewView: View {
             HStack(spacing: 10) {
                 IconChip(symbol: "shippingbox.fill", color: modeColor, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("App 自身安装载体").font(.subheadline.weight(.bold))
-                    Text("独立于设备环境异常统计").font(.caption2).foregroundColor(.secondary)
+                    Text("应用签名").font(.subheadline.weight(.bold))
+                    Text("当前应用的安装来源").font(.caption2).foregroundColor(.secondary)
                 }
                 Spacer()
                 BadgeView(text: carrier.signingMode, color: modeColor)
@@ -455,7 +447,10 @@ public struct OverviewView: View {
         let c = r.coverage
         let config = r.configuration
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeaderView("扫描批次 · \(r.scanID.uuidString.prefix(8))", symbol: "waveform.path.ecg.rectangle", color: Theme.teal)
+            SectionHeaderView("扫描详情", symbol: "doc.text", color: Theme.teal, trailing: String(r.scanID.uuidString.prefix(8)))
+            if let date = ISO8601DateFormatter().date(from: r.generatedAtISO) {
+                Text(date.formatted(date: .abbreviated, time: .standard)).font(.caption).foregroundColor(.secondary)
+            }
             HStack(spacing: 6) {
                 BadgeView(text: config.networkEnabled ? "允许联网" : "离线模式", color: config.networkEnabled ? Theme.accent : .secondary, icon: config.networkEnabled ? "network" : "wifi.slash")
                 BadgeView(text: config.allowsDebug ? "允许调试" : "检查调试", color: config.allowsDebug ? Theme.medium : Theme.safe)
@@ -506,11 +501,11 @@ public struct OverviewView: View {
             .filter { $0.status == .hit }
             .sorted { ($0.strength.rawValue, $0.score) > ($1.strength.rawValue, $1.score) }
         return VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderView("命中异常摘要", symbol: "exclamationmark.shield.fill", color: hits.isEmpty ? Theme.safe : Theme.high, trailing: "\(hits.count) 项")
+            SectionHeaderView("异常详情", symbol: "exclamationmark.shield.fill", color: hits.isEmpty ? Theme.safe : Theme.high, trailing: hits.count > 12 ? "前 12 项，共 \(hits.count) 项" : "\(hits.count) 项")
             if hits.isEmpty {
                 HStack(spacing: 10) {
                     IconChip(symbol: "checkmark.circle.fill", color: Theme.safe, size: 32)
-                    Text("已有结果中未发现异常，请同时留意覆盖率。")
+                    Text("已判定的项目中未发现异常。")
                         .font(.subheadline).foregroundColor(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -570,7 +565,8 @@ public struct OverviewView: View {
                     Text(item.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(.primary)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
                 }
                 Text(item.summary)
                     .font(.caption)
@@ -589,11 +585,8 @@ public struct OverviewView: View {
     }
 
     private func shortTimestamp(_ iso: String) -> String {
-        if let range = iso.range(of: "T") {
-            let tail = iso[range.upperBound...].replacingOccurrences(of: "Z", with: "")
-            return String(iso[..<range.lowerBound]) + " " + String(tail.prefix(8))
-        }
-        return iso
+        guard let date = ISO8601DateFormatter().date(from: iso) else { return iso }
+        return date.formatted(date: .omitted, time: .standard)
     }
 }
 

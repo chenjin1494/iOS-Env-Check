@@ -147,6 +147,11 @@ private func testMachO(_ directory: URL) throws {
     let unsigned = try load("unsigned.json")
     let signed = try load("signed.json")
     let manifest = try JSONDecoder().decode(GoldenManifest.self, from: Data(contentsOf: directory.appendingPathComponent("manifest.json")))
+    expect(GoldenManifest.validResources(Set(manifest.resourcesSHA256.keys)), "packaged UI resources")
+    let catalog = Set(CatalogPins.digests.keys).union(["Assets.car"])
+    expect(GoldenManifest.validResources(catalog), "compiled asset catalog")
+    expect(!GoldenManifest.validResources(catalog.union(["extra.png"])), "unlisted resource")
+    expect(!GoldenManifest.validResources(Set(CatalogPins.digests.keys)), "missing UI resources")
     for item in [unsigned, signed] {
         expect(item["load_dylibs"] as? [String] == manifest.loadDylibs, "complete dependency list")
         expect(item["rpaths"] as? [String] == manifest.rpaths, "complete rpaths")

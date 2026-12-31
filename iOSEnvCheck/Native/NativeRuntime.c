@@ -202,10 +202,74 @@ static bool addr_in_known_dyld_image(vm_address_t addr) {
     return false;
 }
 
+/* Apple's libobjc maps /usr/lib/libobjc-trampolines.dylib directly outside dyld's
+ * image list for imp_implementationWithBlock() trampolines. Verify strict Mach-O
+ * invariants (r-x only, MH_DYLIB, exact LC_ID_DYLIB, LC_CODE_SIGNATURE, and no
+ * writable __DATA segments) so unlinked malicious dylibs cannot spoof this exemption. */
+static bool is_apple_objc_trampolines_image(vm_address_t addr, vm_size_t size) {
+    struct mach_header_64 hdr;
+    vm_size_t got = 0;
+    if (size < sizeof(hdr) || size > (256u * 1024u)) return false;
+    if (vm_read_overwrite(mach_task_self(), addr, sizeof(hdr),
+                          (vm_address_t)&hdr, &got) != KERN_SUCCESS ||
+        got != sizeof(hdr)) {
+        return false;
+    }
+    if (hdr.magic != MH_MAGIC_64 || hdr.filetype != MH_DYLIB ||
+        hdr.ncmds == 0 || hdr.ncmds > 64 ||
+        hdr.sizeofcmds < sizeof(struct dylib_command) || hdr.sizeofcmds > 8192 ||
+        (vm_size_t)(sizeof(hdr) + hdr.sizeofcmds) > size) {
+        return false;
+    }
+    uint8_t cmds[8192];
+    got = 0;
+    if (vm_read_overwrite(mach_task_self(), addr + sizeof(hdr), hdr.sizeofcmds,
+                          (vm_address_t)cmds, &got) != KERN_SUCCESS ||
+        got != hdr.sizeofcmds) {
+        return false;
+    }
+    bool has_id = false, has_cs = false, has_text = false;
+    uint32_t off = 0;
+    for (uint32_t i = 0; i < hdr.ncmds; i++) {
+        if (off + sizeof(struct load_command) > hdr.sizeofcmds) return false;
+        const struct load_command *lc = (const struct load_command *)(cmds + off);
+        if (lc->cmdsize < sizeof(struct load_command) || off + lc->cmdsize > hdr.sizeofcmds) return false;
+        if (lc->cmd == LC_ID_DYLIB && lc->cmdsize >= sizeof(struct dylib_command)) {
+            const struct dylib_command *dc = (const struct dylib_command *)lc;
+            uint32_t noff = dc->dylib.name.offset;
+            if (noff >= sizeof(struct dylib_command) && noff < lc->cmdsize) {
+                size_t maxn = lc->cmdsize - noff;
+                const char *name = (const char *)(cmds + off + noff);
+                static const char kExpected[] = "/usr/lib/libobjc-trampolines.dylib";
+                if (strnlen(name, maxn) == sizeof(kExpected) - 1 &&
+                    memcmp(name, kExpected, sizeof(kExpected) - 1) == 0) {
+                    has_id = true;
+                }
+            }
+        } else if (lc->cmd == LC_CODE_SIGNATURE && lc->cmdsize >= sizeof(struct linkedit_data_command)) {
+            const struct linkedit_data_command *cs = (const struct linkedit_data_command *)lc;
+            if (cs->datasize > 0) has_cs = true;
+        } else if (lc->cmd == LC_SEGMENT_64 && lc->cmdsize >= sizeof(struct segment_command_64)) {
+            const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+            if (strncmp(seg->segname, "__TEXT", 16) == 0) {
+                if (seg->vmsize == 0 || seg->vmsize > (256u * 1024u)) return false;
+                if (seg->initprot != (VM_PROT_READ | VM_PROT_EXECUTE)) return false;
+                has_text = true;
+            } else if (strncmp(seg->segname, "__LINKEDIT", 16) == 0) {
+                /* Expected read-only linkedit segment. */
+            } else {
+                return false;
+            }
+        }
+        off += lc->cmdsize;
+    }
+    return has_id && has_cs && has_text;
+}
+
 char *env_vm_region_scan_json(void) {
     strbuf_t jb;
     sb_init(&jb);
-    int rwx_count = 0, anon_rx_count = 0, hidden_macho_count = 0;
+    int rwx_count = 0, anon_rx_count = 0, hidden_macho_count = 0, known_trampoline_count = 0;
     vm_address_t addr = 0;
     vm_size_t size = 0;
     natural_t depth = 0;
@@ -232,15 +296,23 @@ char *env_vm_region_scan_json(void) {
         if (is_exec && !addr_in_known_dyld_image(addr)) {
             Dl_info dli;
             if (dladdr((void *)addr, &dli) == 0) {
-                anon_rx_count++;
+                bool is_known_trampoline = false;
                 /* Inspect page start for hidden Mach-O magic only when readable */
                 if (is_read && size >= sizeof(uint32_t)) {
                     uint32_t m = 0;
                     vm_size_t read_size = 0;
                     if (vm_read_overwrite(mach_task_self(), addr, sizeof(m),
                                                (vm_address_t)&m, &read_size) == KERN_SUCCESS &&
-                        read_size == sizeof(m) && m == MH_MAGIC_64) hidden_macho_count++;
+                        read_size == sizeof(m) && m == MH_MAGIC_64) {
+                        if (!is_write && is_apple_objc_trampolines_image(addr, size)) {
+                            is_known_trampoline = true;
+                            known_trampoline_count++;
+                        } else {
+                            hidden_macho_count++;
+                        }
+                    }
                 }
+                if (!is_known_trampoline) anon_rx_count++;
             }
         }
         if (addr + size <= addr) break;
@@ -249,8 +321,10 @@ char *env_vm_region_scan_json(void) {
 
     char out[256];
     snprintf(out, sizeof(out),
-             "{\"rwx_regions\":%d,\"anon_rx_regions\":%d,\"hidden_macho_count\":%d,\"scanned\":%d,\"complete\":%s}",
-             rwx_count, anon_rx_count, hidden_macho_count, regions, complete ? "true" : "false");
+             "{\"rwx_regions\":%d,\"anon_rx_regions\":%d,\"hidden_macho_count\":%d,"
+             "\"known_trampoline_regions\":%d,\"scanned\":%d,\"complete\":%s}",
+             rwx_count, anon_rx_count, hidden_macho_count, known_trampoline_count,
+             regions, complete ? "true" : "false");
     sb_append(&jb, out);
     return sb_finish(&jb);
 }

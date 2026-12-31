@@ -2,20 +2,34 @@ import SwiftUI
 import UIKit
 
 public enum Theme {
-    public static let accent = adaptive(light: (0.14, 0.42, 0.88), dark: (0.33, 0.62, 1.0))
-    public static let safe = adaptive(light: (0.09, 0.60, 0.41), dark: (0.22, 0.80, 0.56))
-    public static let low = adaptive(light: (0.18, 0.48, 0.90), dark: (0.36, 0.64, 1.0))
-    public static let medium = adaptive(light: (0.84, 0.49, 0.06), dark: (0.96, 0.65, 0.24))
-    public static let strong = adaptive(light: (0.87, 0.31, 0.14), dark: (0.98, 0.44, 0.26))
-    public static let high = adaptive(light: (0.82, 0.20, 0.24), dark: (1.0, 0.37, 0.40))
-    public static let carrier = adaptive(light: (0.45, 0.31, 0.84), dark: (0.63, 0.52, 1.0))
-    public static let teal = adaptive(light: (0.06, 0.56, 0.58), dark: (0.22, 0.76, 0.78))
-    public static let indigo = adaptive(light: (0.34, 0.33, 0.78), dark: (0.52, 0.52, 0.96))
+    public static let accent = adaptive(light: (0.01, 0.36, 0.73), dark: (0.31, 0.75, 1.00))
+    public static let safe = adaptive(light: (0.00, 0.45, 0.34), dark: (0.24, 0.90, 0.71))
+    public static let low = accent
+    public static let medium = adaptive(light: (0.65, 0.36, 0.00), dark: (1.00, 0.75, 0.32))
+    public static let strong = adaptive(light: (0.76, 0.26, 0.05), dark: (1.00, 0.56, 0.34))
+    public static let high = adaptive(light: (0.76, 0.13, 0.23), dark: (1.00, 0.47, 0.53))
+    public static let carrier = adaptive(light: (0.39, 0.28, 0.74), dark: (0.72, 0.64, 1.00))
+    public static let teal = adaptive(light: (0.00, 0.43, 0.47), dark: (0.27, 0.85, 0.83))
+    public static let indigo = adaptive(light: (0.28, 0.31, 0.73), dark: (0.60, 0.65, 1.00))
 
-    public static let canvas = Color(UIColor.systemGroupedBackground)
-    public static let sidebar = adaptive(light: (0.955, 0.960, 0.975), dark: (0.075, 0.080, 0.095))
-    public static let card = Color(UIColor.secondarySystemGroupedBackground)
-    public static let elevated = Color(UIColor.tertiarySystemGroupedBackground)
+    public static let canvas = adaptive(light: (0.944, 0.960, 0.979), dark: (0.028, 0.048, 0.094))
+    public static let sidebar = adaptive(light: (0.980, 0.988, 1.00), dark: (0.046, 0.072, 0.13))
+    public static let card = adaptive(light: (1, 1, 1), dark: (0.070, 0.108, 0.18))
+    public static let elevated = adaptive(light: (0.928, 0.949, 0.975), dark: (0.113, 0.166, 0.252))
+    static let mint = Color(red: 0.18, green: 0.98, blue: 0.79)
+    static let sky = Color(red: 0.22, green: 0.76, blue: 1)
+    static let action = Color(red: 0.01, green: 0.34, blue: 0.72)
+
+    static func onNavy(_ level: RiskLevel) -> Color {
+        switch level {
+        case .safe: return mint
+        case .low: return sky
+        case .medium: return Color(red: 1, green: 0.78, blue: 0.34)
+        case .high: return Color(red: 1, green: 0.49, blue: 0.52)
+        case .incomplete: return Color(red: 0.77, green: 0.84, blue: 0.94)
+        }
+    }
+
     public static let hairline = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(white: 1.0, alpha: 0.085)
@@ -24,7 +38,7 @@ public enum Theme {
     public static let cardShadow = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(white: 0.0, alpha: 0.28)
-            : UIColor(white: 0.0, alpha: 0.045)
+            : UIColor(red: 0.02, green: 0.13, blue: 0.31, alpha: 0.055)
     })
 
     public static func adaptive(light: (CGFloat, CGFloat, CGFloat),
@@ -37,7 +51,7 @@ public enum Theme {
 
     public static func color(for level: RiskLevel) -> Color {
         switch level {
-        case .incomplete: return .secondary
+        case .incomplete: return adaptive(light: (0.30, 0.37, 0.47), dark: (0.71, 0.78, 0.88))
         case .safe: return safe
         case .low: return low
         case .medium: return medium
@@ -100,7 +114,7 @@ public enum Theme {
 
     public static func gradient(for color: Color) -> LinearGradient {
         LinearGradient(
-            colors: [color.opacity(0.92), color],
+            colors: [color, color.opacity(0.96)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -131,6 +145,71 @@ public enum Theme {
     }
 }
 
+struct EnvMark: View {
+    let size: CGFloat
+
+    @MainActor
+    private static let cachedImage: UIImage? = {
+        if let asset = UIImage(named: "EnvMark") {
+            return asset
+        }
+        if let path = Bundle.main.path(forResource: "EnvMark", ofType: "png"),
+           let image = UIImage(contentsOfFile: path) {
+            return image
+        }
+        return nil
+    }()
+
+    var body: some View {
+        Group {
+            if let image = Self.cachedImage {
+                Image(uiImage: image)
+                    .resizable()
+            } else {
+                Image("EnvMark")
+                    .resizable()
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.235, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+// Concentric arcs echo the app icon without encoding any scan data.
+struct InstrumentPanel: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.025, green: 0.068, blue: 0.225),
+                                    Color(red: 0.035, green: 0.16, blue: 0.34),
+                                    Color(red: 0.00, green: 0.29, blue: 0.37)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Canvas { context, size in
+                let center = CGPoint(x: size.width * 1.08, y: size.height * 1.32)
+                for index in 0..<12 {
+                    let radius = size.height * 0.47 + CGFloat(index) * 9
+                    var arc = Path()
+                    arc.addArc(center: center, radius: radius, startAngle: .degrees(180),
+                               endAngle: .degrees(270), clockwise: false)
+                    context.stroke(arc, with: .color(Theme.mint.opacity(0.10)), lineWidth: 0.8)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    func instrumentPanel() -> some View {
+        self.foregroundColor(.white)
+            .background(InstrumentPanel())
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .shadow(color: Theme.cardShadow, radius: 12, y: 6)
+    }
+}
+
 public struct BadgeView: View {
     public let text: String
     public let color: Color
@@ -155,10 +234,7 @@ public struct BadgeView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)
         .foregroundColor(color)
-        .background(color.opacity(0.13))
-        .overlay(
-            Capsule().strokeBorder(color.opacity(0.22), lineWidth: 0.6)
-        )
+        .background(color.opacity(0.105))
         .clipShape(Capsule())
     }
 }
@@ -177,11 +253,7 @@ public struct IconChip: View {
     public var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(color.opacity(0.14))
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                        .strokeBorder(color.opacity(0.22), lineWidth: 0.6)
-                )
+                .fill(color.opacity(0.105))
             Image(systemName: symbol)
                 .font(.system(size: size * 0.46, weight: .semibold))
                 .foregroundColor(color)
@@ -202,7 +274,7 @@ public struct CardModifier: ViewModifier {
                     Theme.card
                     if let tint {
                         LinearGradient(
-                            colors: [tint.opacity(0.08), tint.opacity(0.0)],
+                            colors: [tint.opacity(0.055), tint.opacity(0.0)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -212,7 +284,7 @@ public struct CardModifier: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(tint.map { $0.opacity(0.22) } ?? Theme.hairline, lineWidth: 0.8)
+                    .strokeBorder(tint.map { $0.opacity(0.20) } ?? Theme.hairline, lineWidth: 0.5)
             )
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 4)
     }
@@ -243,7 +315,8 @@ public struct SectionHeaderView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(color)
             Text(title)
-                .font(.subheadline.weight(.bold))
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundColor(.primary)
             Spacer()
             if let trailing {
@@ -255,51 +328,51 @@ public struct SectionHeaderView: View {
     }
 }
 
-public struct RingGauge: View {
-    public let score: Int
-    public let color: Color
-    public var size: CGFloat = 96
+struct RingGauge: View {
+    let score: Int
+    let color: Color
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public var body: some View {
-        let fraction = max(0.0, min(1.0, CGFloat(score) / 100.0))
+    var body: some View {
+        let fraction = CGFloat(min(100, max(0, score))) / 100
+        let style = StrokeStyle(lineWidth: size * 0.075, lineCap: .round)
         ZStack {
-            // Subtle outer precision tick ring
             Circle()
-                .stroke(color.opacity(0.14), style: StrokeStyle(lineWidth: 2, dash: [2, 6]))
-                .frame(width: size + 10, height: size + 10)
-
-            // Base track
+                .trim(from: 0, to: 0.75)
+                .stroke(Color.white.opacity(0.17), style: style)
+                .rotationEffect(.degrees(135))
             Circle()
-                .stroke(color.opacity(0.15), lineWidth: 10)
-
-            // Progress arc
-            Circle()
-                .trim(from: 0, to: score == 0 ? 0.015 : fraction)
-                .stroke(
-                    AngularGradient(
-                        gradient: Gradient(colors: [color.opacity(0.70), color]),
-                        center: .center,
-                        startAngle: .degrees(0),
-                        endAngle: .degrees(360)
-                    ),
-                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .animation(.spring(response: 0.65, dampingFraction: 0.82), value: score)
-
-            VStack(spacing: 1) {
-                Text("\(score)")
-                    .font(.system(size: size * 0.31, weight: .bold, design: .rounded))
-                    .foregroundColor(color)
-                    .monospacedDigit()
-                Text("RISK")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundColor(.secondary)
+                .trim(from: 0, to: 0.75 * fraction)
+                .stroke(color, style: style)
+                .rotationEffect(.degrees(135))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: score)
+            ForEach(0...20, id: \.self) { tick in
+                Capsule()
+                    .fill(Color.white.opacity(tick.isMultiple(of: 5) ? 0.8 : 0.36))
+                    .frame(width: 1.4, height: tick.isMultiple(of: 5) ? 6 : 3)
+                    .offset(y: -size * 0.39)
+                    .rotationEffect(.degrees(-135 + Double(tick) * 13.5))
             }
+            Circle()
+                .fill(color)
+                .frame(width: size * 0.095, height: size * 0.095)
+                .offset(y: -size / 2)
+                .rotationEffect(.degrees(-135 + 270 * Double(fraction)))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: score)
+            Text("\(score)")
+                .font(.system(size: size * 0.32, weight: .bold, design: .rounded))
+                .monospacedDigit()
+            Text("风险分")
+                .font(.system(size: size * 0.108, weight: .medium))
+                .foregroundColor(.white.opacity(0.8))
+                .offset(y: size * 0.31)
         }
         .frame(width: size, height: size)
-        .padding(6)
+        .padding(5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("风险分")
+        .accessibilityValue("\(score) 分，满分 100 分")
     }
 }
 
@@ -340,33 +413,27 @@ public struct MetricTile: View {
     public let color: Color
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 5) {
                 Image(systemName: symbol)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(color)
-                Spacer()
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
             }
             Text(value)
                 .font(.system(.title3, design: .rounded).weight(.bold))
-                .foregroundColor(.primary)
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.caption2.weight(.medium))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
+                .minimumScaleFactor(0.65)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(color.opacity(0.16), lineWidth: 0.8)
-        )
-        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
+        .diagnosticCard(padding: 12)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -419,7 +486,8 @@ public struct CopyableCodeBlock: View {
 }
 
 public struct PrimaryActionButtonStyle: ButtonStyle {
-    public var color: Color = Theme.accent
+    public var color: Color = Theme.action
+    @Environment(\.isEnabled) private var enabled
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -429,13 +497,13 @@ public struct PrimaryActionButtonStyle: ButtonStyle {
             .padding(.vertical, 11)
             .background(
                 LinearGradient(
-                    colors: [color.opacity(0.92), color],
+                    colors: [color, color.opacity(0.96)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
             )
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .opacity(configuration.isPressed ? 0.85 : 1.0)
+            .opacity(enabled ? (configuration.isPressed ? 0.85 : 1.0) : 0.5)
             .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }

@@ -119,6 +119,11 @@ def build_manifest(app_dir):
         if os.path.isfile(p):
             resources[name] = sha256_file(p)
 
+    if "Assets.car" not in resources:
+        for name in sorted(os.listdir(app_dir)):
+            if name == "EnvMark.png" or (name.startswith("AppIcon") and name.endswith(".png")):
+                resources[name] = sha256_file(os.path.join(app_dir, name))
+
     info_pin = {}
     for key in ("CFBundleExecutable", "CFBundleShortVersionString", "CFBundleVersion", "MinimumOSVersion"):
         if key in info:

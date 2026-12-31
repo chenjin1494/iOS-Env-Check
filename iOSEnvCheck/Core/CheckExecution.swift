@@ -175,7 +175,7 @@ enum NativeJSON {
         case "kr", "dyld_count", "task_dyld_count", "expected_pages", "pages_checked", "page_mismatch",
              "cms_signers", "cryptid", "disk_cryptid", "memsize", "pagesize", "cachelinesize", "ncpu",
              "p_cores", "e_cores", "l1icachesize", "l1dcachesize", "l2cachesize", "physicalcpu", "logicalcpu", "cntfrq", "libc_status", "raw_status", "class_count", "proc_count",
-             "hit_count", "bad_stack_frames", "scanned", "hidden_macho_count", "rwx_regions", "anon_rx_regions",
+             "hit_count", "bad_stack_frames", "scanned", "hidden_macho_count", "known_trampoline_regions", "rwx_regions", "anon_rx_regions",
              "total_slots", "suspicious", "checked", "ppid", "valid_count", "early_valid_count", "thread_count",
              "read_count", "active_bvr", "active_wvr", "median_ns", "got_count", "open_count", "confirmed_count", "unknown_count",
              "opened_count", "raw_access", "libc_access", "libc_stat", "raw_stat", "count", "anomalous_count", "gai_ret":

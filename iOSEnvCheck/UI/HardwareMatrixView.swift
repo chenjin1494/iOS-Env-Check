@@ -18,9 +18,9 @@ public struct HardwareMatrixView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("硬件与内核矩阵")
+                            Text("设备硬件")
                                 .font(.largeTitle.weight(.bold))
-                            Text("硬件 SKU 规格、时钟基准、Metal GPU 与底层只读探测对账")
+                            Text("查看设备规格、系统版本和本机基线")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -79,7 +79,7 @@ public struct HardwareMatrixView: View {
                         .padding(.vertical, 12)
                     }
                     .background(Theme.canvas.ignoresSafeArea())
-                    .navigationTitle("硬件与内核矩阵")
+                    .navigationTitle("设备硬件")
                 }
                 .navigationViewStyle(.stack)
             }
@@ -97,36 +97,27 @@ public struct HardwareMatrixView: View {
     }
 
     private func deviceHeroCard(_ h: HardwareSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                IconChip(symbol: h.hwMachine.hasPrefix("iPad") ? "ipad" : "iphone", color: Theme.accent, size: 46)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(h.marketingName.isEmpty ? (h.hwMachine.isEmpty ? "未知设备" : h.hwMachine) : h.marketingName)
-                        .font(.title3.weight(.bold))
-                        .foregroundColor(.primary)
-                        .lineLimit(2)
-                    Text("\(h.hwMachine)  ·  \(h.hwModel)")
+        let pad = h.hwMachine.hasPrefix("iPad")
+        let name = h.marketingName.isEmpty ? h.hwMachine : h.marketingName
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                IconChip(symbol: pad ? "ipad" : "iphone", color: Theme.mint, size: 48)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name.isEmpty ? "未知设备" : name).font(.title3.bold())
+                    Text([h.hwMachine, h.hwModel].filter { !$0.isEmpty }.joined(separator: "  ·  "))
                         .font(.system(.caption, design: .monospaced))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.white.opacity(0.8))
                 }
-                Spacer()
-                if isPadMode {
-                    HStack(spacing: 6) {
-                        BadgeView(text: "iOS \(h.osVersion)", color: Theme.accent, icon: "gear")
-                        BadgeView(text: "Build \(h.buildVersion)", color: Theme.teal)
-                        BadgeView(text: "Darwin \(h.darwinRelease)", color: Theme.indigo)
-                    }
-                }
+                Spacer(minLength: 0)
             }
-            if !isPadMode {
-                HStack(spacing: 6) {
-                    BadgeView(text: "iOS \(h.osVersion)", color: Theme.accent, icon: "gear")
-                    BadgeView(text: "Build \(h.buildVersion)", color: Theme.teal)
-                    BadgeView(text: "Darwin \(h.darwinRelease)", color: Theme.indigo)
-                }
-            }
+            Text(["\(pad ? "iPadOS" : "iOS") \(h.osVersion)", h.buildVersion,
+                  h.darwinRelease.isEmpty ? "" : "Darwin \(h.darwinRelease)"]
+                .filter { !$0.isEmpty }.joined(separator: "   ·   "))
+                .font(.caption.weight(.medium))
+                .foregroundColor(.white.opacity(0.86))
         }
-        .diagnosticCard(tint: Theme.accent)
+        .padding(18)
+        .instrumentPanel()
     }
 
     private func metricsGrid(_ h: HardwareSnapshot, columns: Int) -> some View {
@@ -146,8 +137,8 @@ public struct HardwareMatrixView: View {
             )
             MetricTile(title: "系统页大小", value: "\(h.pageSize / 1024) KB", symbol: "square.split.2x2.fill", color: pageOk ? Theme.safe : Theme.high)
             MetricTile(title: "Cache Line", value: "\(h.cacheLineSize) B", symbol: "square.stack.3d.up.fill", color: cacheOk ? Theme.safe : Theme.high)
-            MetricTile(title: "Timebase 频率", value: freqMHz, symbol: "metronome.fill", color: h.cntfrqHz == 0 ? .secondary : (freqOk ? Theme.safe : Theme.medium))
-            MetricTile(title: "最大刷新 / 色域", value: "\(h.maxFPS)Hz · \(h.displayGamut)", symbol: "display", color: Theme.teal)
+            MetricTile(title: "时基频率", value: freqMHz, symbol: "metronome.fill", color: h.cntfrqHz == 0 ? .secondary : (freqOk ? Theme.safe : Theme.medium))
+            MetricTile(title: "刷新率与色域", value: "\(h.maxFPS)Hz · \(h.displayGamut)", symbol: "display", color: Theme.teal)
         }
     }
 

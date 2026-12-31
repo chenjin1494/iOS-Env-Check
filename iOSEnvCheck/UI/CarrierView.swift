@@ -18,9 +18,9 @@ public struct CarrierView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("App 载体信息")
+                            Text("应用签名")
                                 .font(.largeTitle.weight(.bold))
-                            Text("当前检测 App 的自身签名、描述文件、基线与内核生效权限")
+                            Text("核对安装来源、描述文件、构建基线和实际权限")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -70,7 +70,7 @@ public struct CarrierView: View {
                         .padding(.vertical, 12)
                     }
                     .background(Theme.canvas.ignoresSafeArea())
-                    .navigationTitle("App 载体信息")
+                    .navigationTitle("应用签名")
                 }
                 .navigationViewStyle(.stack)
             }
@@ -99,49 +99,28 @@ public struct CarrierView: View {
     }
 
     private func heroCard(_ c: CarrierProfile) -> some View {
-        let color = c.hasTrollStoreMarker ? Theme.medium : Theme.carrier
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                IconChip(
-                    symbol: c.hasTrollStoreMarker ? "shippingbox.and.arrow.backward.fill" : "shippingbox.fill",
-                    color: color,
-                    size: 44
-                )
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                IconChip(symbol: "shippingbox.fill", color: Theme.sky, size: 48)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(c.signingMode).font(.title3.weight(.bold)).foregroundColor(.primary)
+                    Text(c.signingMode).font(.title3.bold())
                     Text(c.bundleIdentifier.isEmpty ? "—" : c.bundleIdentifier)
                         .font(.system(.caption, design: .monospaced))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                        .foregroundColor(.white.opacity(0.8))
                 }
-                Spacer()
-                if isPadMode {
-                    HStack(spacing: 6) {
-                        BadgeView(
-                            text: c.hasTrollStoreMarker ? "标记: \(c.trollStoreMarkerName)" : "无 TrollStore 标记",
-                            color: c.hasTrollStoreMarker ? Theme.medium : Theme.safe
-                        )
-                        BadgeView(
-                            text: c.goldenManifestLoaded ? (c.goldenManifestMatched ? "基线匹配" : "基线待核验") : "无内置基线",
-                            color: c.goldenManifestLoaded ? (c.goldenManifestMatched ? Theme.safe : Theme.medium) : .secondary
-                        )
-                    }
-                }
+                Spacer(minLength: 0)
             }
-            if !isPadMode {
-                HStack(spacing: 6) {
-                    BadgeView(
-                        text: c.hasTrollStoreMarker ? "标记: \(c.trollStoreMarkerName)" : "无 TrollStore 标记",
-                        color: c.hasTrollStoreMarker ? Theme.medium : Theme.safe
-                    )
-                    BadgeView(
-                        text: c.goldenManifestLoaded ? (c.goldenManifestMatched ? "基线匹配" : "基线待核验") : "无内置基线",
-                        color: c.goldenManifestLoaded ? (c.goldenManifestMatched ? Theme.safe : Theme.medium) : .secondary
-                    )
-                }
+            VStack(alignment: .leading, spacing: 7) {
+                Label(c.hasTrollStoreMarker ? "检测到 \(c.trollStoreMarkerName) 标记" : "无 TrollStore 标记",
+                      systemImage: "tag")
+                Label(c.goldenManifestLoaded ? (c.goldenManifestMatched ? "构建基线匹配" : "构建基线待核验") : "未加载构建基线",
+                      systemImage: c.goldenManifestMatched ? "checkmark.circle" : "questionmark.circle")
+                    .foregroundColor(c.goldenManifestMatched ? Theme.mint : Theme.onNavy(.medium))
             }
+            .font(.subheadline.weight(.medium))
         }
-        .diagnosticCard(tint: color)
+        .padding(18)
+        .instrumentPanel()
     }
 
     private func summaryMetrics(_ c: CarrierProfile) -> some View {
@@ -150,9 +129,9 @@ public struct CarrierView: View {
             GridItem(.flexible(), spacing: 10),
             GridItem(.flexible(), spacing: 10)
         ], spacing: 10) {
-            MetricTile(title: "CMS Signer", value: "\(c.cmsSignerCount)", symbol: "signature", color: c.cmsSignerCount > 1 ? Theme.medium : Theme.accent)
+            MetricTile(title: "签名者", value: "\(c.cmsSignerCount)", symbol: "signature", color: c.cmsSignerCount > 1 ? Theme.medium : Theme.accent)
             MetricTile(title: "cryptid", value: "\(c.cryptID)", symbol: "lock.doc.fill", color: Theme.teal)
-            MetricTile(title: "Entitlement", value: "\(c.entitlements.count)", symbol: "key.fill", color: Theme.carrier)
+            MetricTile(title: "权限项", value: "\(c.entitlements.count)", symbol: "key.fill", color: Theme.carrier)
         }
     }
 

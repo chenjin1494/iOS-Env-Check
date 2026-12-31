@@ -19,9 +19,9 @@ public struct ChecksListView: View {
     private var useSplitView: Bool { (padStageWidth ?? 0) >= 660 }
 
     private enum StatusFilter: String, CaseIterable, Identifiable {
-        case all = "全部状态"
+        case all = "全部"
         case hits = "异常"
-        case incomplete = "跳过/错误"
+        case incomplete = "未完成"
         case carrier = "载体"
         case observations = "仅记录"
         var id: String { rawValue }
@@ -90,8 +90,8 @@ public struct ChecksListView: View {
                 Divider().opacity(0.6)
                 listScrollContent(useSelection: false)
             }
-            .searchable(text: $query, prompt: "搜索检测 ID / 标题 / 摘要")
-            .navigationTitle("检测项 (\(filtered.count))")
+            .searchable(text: $query, prompt: "搜索编号、标题、摘要或来源")
+            .navigationTitle("检测项 · \(filtered.count)")
         }
         .navigationViewStyle(.stack)
     }
@@ -104,7 +104,7 @@ public struct ChecksListView: View {
                 let masterWidth = min(396, max(310, (padStageWidth ?? 900) * 0.43))
                 HStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("检测项 (\(filtered.count))")
+                        Text("检测项 · \(filtered.count)")
                             .font(.title2.weight(.bold))
                             .padding(.horizontal, 16)
                             .padding(.top, 18)
@@ -140,7 +140,7 @@ public struct ChecksListView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("检测项 (\(filtered.count))")
+                    Text("检测项 · \(filtered.count)")
                         .font(.largeTitle.weight(.bold))
                         .padding(.horizontal, 20)
                         .padding(.top, 18)
@@ -209,7 +209,7 @@ public struct ChecksListView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.footnote)
                         .foregroundColor(.secondary)
-                    TextField("搜索检测 ID / 标题 / 摘要", text: $query)
+                    TextField("搜索编号、标题、摘要或来源", text: $query)
                         .font(.subheadline)
                         .disableAutocorrection(true)
                         .textInputAutocapitalization(.never)
@@ -244,23 +244,40 @@ public struct ChecksListView: View {
                 .padding(.horizontal, 16)
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    filterChip(title: "全部分类", color: Theme.accent, active: selectedCategory == nil) {
-                        withAnimation(.easeInOut(duration: 0.16)) { selectedCategory = nil }
-                    }
+            HStack {
+                Menu {
+                    Button("全部分类") { selectedCategory = nil }
                     ForEach(AnomalyCategory.allCases) { cat in
-                        let hitCount = coordinator.report?.results.filter { $0.category == cat && $0.status == .hit }.count ?? 0
-                        let label = hitCount > 0 ? "\(cat.rawValue) (\(hitCount))" : cat.rawValue
-                        filterChip(title: label, color: hitCount > 0 ? Theme.high : Theme.accent, active: selectedCategory == cat) {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                selectedCategory = (selectedCategory == cat) ? nil : cat
-                            }
+                        let hits = coordinator.report?.results.filter { $0.category == cat && $0.status == .hit }.count ?? 0
+                        let suffix = hits == 0 ? "" : " · \(hits) 项异常"
+                        Button {
+                            selectedCategory = cat
+                        } label: {
+                            Label("\(cat.rawValue)  \(cat.displayName)\(suffix)",
+                                  systemImage: selectedCategory == cat ? "checkmark" : cat.symbolName)
                         }
                     }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                        Text(selectedCategory?.displayName ?? "全部分类")
+                        Image(systemName: "chevron.down").font(.caption2.bold())
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 36)
                 }
-                .padding(.horizontal, 16)
+                Spacer()
+                if selectedCategory != nil || statusFilter != .all || !query.isEmpty {
+                    Button("重置") {
+                        selectedCategory = nil
+                        statusFilter = .all
+                        query = ""
+                    }
+                    .font(.subheadline)
+                    .frame(minHeight: 36)
+                }
             }
+            .padding(.horizontal, 18)
         }
         .padding(.vertical, 10)
         .background(Theme.canvas)
@@ -271,64 +288,56 @@ public struct ChecksListView: View {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .foregroundColor(active ? .white : .primary)
-                .background(active ? color : Theme.card)
-                .overlay(Capsule().strokeBorder(active ? color : Theme.hairline, lineWidth: 0.8))
+                .padding(.vertical, 8)
+                .foregroundColor(active ? color : .secondary)
+                .background(active ? color.opacity(0.12) : Theme.card)
                 .clipShape(Capsule())
+                .frame(minHeight: 38)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func checkRowCard(_ item: CheckResult, selected: Bool) -> some View {
         let stColor = Theme.color(for: item.status)
         let accentTint: Color? = selected ? Theme.accent : (item.status == .hit ? stColor : nil)
-        return HStack(alignment: .top, spacing: 11) {
-            IconChip(symbol: Theme.symbol(for: item.status), color: stColor, size: 32)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(item.id)
-                        .font(.system(.caption2, design: .monospaced).weight(.bold))
-                        .foregroundColor(stColor)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(stColor.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    Text(item.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    BadgeView(text: item.status.displayName, color: stColor)
-                }
-                Text(item.summary)
-                    .font(.caption)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Text(item.id)
+                    .font(.system(.caption, design: .monospaced).bold())
+                    .foregroundColor(stColor)
+                    .fixedSize()
+                Text(item.layer)
+                    .font(.caption2)
                     .foregroundColor(.secondary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                HStack(spacing: 8) {
-                    Text(item.layer)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Theme.elevated)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    if item.contribution > 0 {
-                        Text("+\(item.contribution) 分")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(Theme.high)
-                    }
-                    Spacer()
-                    Text(item.timeLabel)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundColor(.secondary)
-                        .monospacedDigit()
-                }
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                BadgeView(text: item.status.displayName, color: stColor, icon: Theme.symbol(for: item.status))
+                    .layoutPriority(1)
             }
+            Text(item.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(item.summary)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(2)
+            HStack(spacing: 6) {
+                Image(systemName: "clock")
+                Text(item.timeLabel).monospacedDigit()
+                if item.contribution > 0 {
+                    Text("·  +\(item.contribution) 分").bold().foregroundColor(Theme.high)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption2.bold())
+            }
+            .font(.caption2)
+            .foregroundColor(.secondary)
         }
-        .diagnosticCard(tint: accentTint, padding: 12)
+        .multilineTextAlignment(.leading)
+        .diagnosticCard(tint: accentTint, padding: 15)
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1.4)

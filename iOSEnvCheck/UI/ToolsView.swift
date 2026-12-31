@@ -27,7 +27,7 @@ public struct ToolsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("工具与配置")
                                 .font(.largeTitle.weight(.bold))
-                            Text("策略切换、按需授权采样与交互行为测试工作台")
+                            Text("调整检测策略，按需授权采样或测试触控")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -67,6 +67,7 @@ public struct ToolsView: View {
                 .navigationViewStyle(.stack)
             }
         }
+        .toggleStyle(SwitchToggleStyle(tint: Theme.teal))
         .onAppear {
             if !initialized { draft = coordinator.config; initialized = true }
             stats = InteractionMonitor.shared.snapshot()
@@ -75,10 +76,10 @@ public struct ToolsView: View {
 
     private var stackedContent: some View {
         VStack(spacing: 14) {
+            activeProbesCard
             policyCard
             networkCard
             applyCard
-            activeProbesCard
             touchPadCard(height: 132)
         }
     }
@@ -192,7 +193,7 @@ public struct ToolsView: View {
                 Label(changed ? "应用更改并重新扫描" : "按当前配置重扫",
                       systemImage: changed ? "checkmark.circle.fill" : "arrow.clockwise")
             }
-            .buttonStyle(PrimaryActionButtonStyle(color: changed ? Theme.medium : Theme.accent))
+            .buttonStyle(PrimaryActionButtonStyle())
 
             if let configError {
                 Label(configError, systemImage: "exclamationmark.triangle.fill")
@@ -208,7 +209,7 @@ public struct ToolsView: View {
 
     private var activeProbesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderView("按需采样 · 完成后自动重扫", symbol: "bolt.circle.fill", color: Theme.indigo)
+            SectionHeaderView("按需采样", symbol: "bolt.circle.fill", color: Theme.teal, trailing: "完成后自动重扫")
 
             if coordinator.config.enableNetworkProbes {
                 probeRow(
@@ -262,7 +263,7 @@ public struct ToolsView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 11) {
-                IconChip(symbol: symbol, color: color, size: 32)
+                IconChip(symbol: symbol, color: color, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(title)
@@ -283,6 +284,8 @@ public struct ToolsView: View {
                         .foregroundColor(disabled ? Color(UIColor.tertiaryLabel) : color)
                 }
             }
+            .frame(minHeight: 46)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -290,37 +293,27 @@ public struct ToolsView: View {
 
     private func touchPadCard(height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderView("触控与运动统计 · AUTO-06 至 09", symbol: "hand.draw.fill", color: Theme.accent)
+            SectionHeaderView("触控与运动", symbol: "hand.draw.fill", color: Theme.accent, trailing: "AUTO-06 至 09")
 
             GeometryReader { geo in
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Theme.accent.opacity(0.11), Theme.teal.opacity(0.08)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Theme.accent.opacity(0.28), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                        )
+                    InstrumentPanel()
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                     if let pt = lastTouchPoint {
                         Circle()
-                            .fill(Theme.accent.opacity(0.22))
+                            .fill(Theme.mint.opacity(0.24))
                             .frame(width: 48, height: 48)
-                            .overlay(Circle().strokeBorder(Theme.accent, lineWidth: 1.5))
+                            .overlay(Circle().strokeBorder(Theme.mint, lineWidth: 1.5))
                             .position(x: min(max(pt.x, 24), geo.size.width - 24),
                                       y: min(max(pt.y, 24), geo.size.height - 24))
                             .allowsHitTesting(false)
                     }
 
                     VStack(spacing: 6) {
-                        Image(systemName: "hand.tap.fill").font(.title3).foregroundColor(Theme.accent)
-                        Text("在此区域连续点击或滑动").font(.subheadline.weight(.semibold)).foregroundColor(.primary)
-                        Text("用于采样触控物理特征、轨迹熵与机身微震耦合").font(.caption2).foregroundColor(.secondary)
+                        Image(systemName: "hand.tap.fill").font(.title2).foregroundColor(Theme.mint)
+                        Text("在这里点击或滑动").font(.headline).foregroundColor(.white)
+                        Text("记录触控轨迹与机身微震").font(.caption).foregroundColor(.white.opacity(0.8))
                     }
                     .allowsHitTesting(false)
                 }

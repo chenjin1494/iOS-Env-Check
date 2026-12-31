@@ -43,7 +43,7 @@ public struct iPadShellView: View {
             let stageWidth = max(0, geo.size.width - railWidth - 1)
 
             HStack(spacing: 0) {
-                sidebarRail(width: railWidth)
+                sidebarRail
                     .frame(width: railWidth)
                     .background(Theme.sidebar.ignoresSafeArea())
 
@@ -61,20 +61,16 @@ public struct iPadShellView: View {
         }
     }
 
-    private func sidebarRail(width: CGFloat) -> some View {
+    private var sidebarRail: some View {
         VStack(alignment: .leading, spacing: 0) {
             // App Identity Header
             HStack(spacing: 11) {
-                IconChip(
-                    symbol: coordinator.report.map { Theme.symbol(for: $0.riskLevel) } ?? "waveform.path.ecg",
-                    color: coordinator.report.map { Theme.color(for: $0.riskLevel) } ?? Theme.accent,
-                    size: 38
-                )
+                EnvMark(size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("EnvCheck")
-                        .font(.headline.weight(.bold))
+                        .font(.system(.title3, design: .rounded).bold())
                         .foregroundColor(.primary)
-                    Text(coordinator.report.map { $0.riskLevel.rawValue + " · \($0.totalScore)" } ?? "扫描中…")
+                    Text(coordinator.isScanning ? "扫描中…" : coordinator.report.map { $0.riskLevel.rawValue + " · \($0.totalScore) 分" } ?? "等待扫描")
                         .font(.caption2.weight(.semibold))
                         .foregroundColor(coordinator.report.map { Theme.color(for: $0.riskLevel) } ?? .secondary)
                         .monospacedDigit()
@@ -88,15 +84,15 @@ public struct iPadShellView: View {
             Divider().opacity(0.6).padding(.horizontal, 16)
 
             // Navigation items
-            VStack(spacing: 4) {
-                ForEach(AppSection.allCases) { section in
-                    sidebarItem(section)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 5) {
+                    ForEach(AppSection.allCases) { section in
+                        sidebarItem(section)
+                    }
                 }
             }
             .padding(.horizontal, 10)
             .padding(.top, 14)
-
-            Spacer()
 
             // Quick Rescan Action
             Button {
@@ -108,10 +104,10 @@ public struct iPadShellView: View {
                     } else {
                         Image(systemName: "arrow.clockwise")
                     }
-                    Text(coordinator.isScanning ? "正在重扫…" : "立即重扫")
+                    Text(coordinator.isScanning ? "正在扫描…" : "重新扫描")
                 }
             }
-            .buttonStyle(PrimaryActionButtonStyle(color: Theme.accent))
+            .buttonStyle(PrimaryActionButtonStyle())
             .disabled(coordinator.isScanning)
             .padding(.horizontal, 14)
             .padding(.bottom, 12)
@@ -125,9 +121,9 @@ public struct iPadShellView: View {
                             .foregroundColor(.secondary)
                         Spacer()
                         let signed = r.results.contains { $0.id == "SELF-03" && $0.status == .clean }
-                        Circle()
-                            .fill(signed ? Theme.teal : Color.secondary)
-                            .frame(width: 7, height: 7)
+                        Image(systemName: signed ? "signature" : "doc")
+                            .foregroundColor(signed ? Theme.teal : Color.secondary)
+                            .accessibilityLabel(signed ? "报告已签名" : "报告未签名")
                     }
                     Text("有效完成 \(r.coverage.completed)/\(r.coverage.expected) · 命中 \(r.hitCount)")
                         .font(.caption2)
@@ -169,15 +165,15 @@ public struct iPadShellView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .frame(minHeight: 46)
             .background(
                 Group {
                     if active {
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(Theme.accent.opacity(0.13))
+                            .fill(Theme.accent.opacity(0.10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .strokeBorder(Theme.accent.opacity(0.24), lineWidth: 0.7)
+                                    .strokeBorder(Theme.accent.opacity(0.12), lineWidth: 0.7)
                             )
                     } else {
                         Color.clear
@@ -187,6 +183,7 @@ public struct iPadShellView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func sidebarBadge(for section: AppSection) -> (text: String, color: Color)? {

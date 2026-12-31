@@ -11,7 +11,13 @@ python3 "$ROOT_DIR/scripts/generate_project.py" --check
 STAGE="$(mktemp -d "$BUILD_DIR/.unsigned.XXXXXXXX")"
 trap 'rm -rf -- "$STAGE"' EXIT
 
-xcodebuild -jobs 2 \
+# Xcode 26 actool needs a simulator runtime even for the iPhoneOS SDK.
+EXCLUDED_ASSETS=""
+if ! xcrun simctl list runtimes available | grep -q '^iOS '; then
+  echo "[+] No iOS simulator runtime. Packaging standalone iPhone and iPad icons."
+  EXCLUDED_ASSETS="Assets.xcassets"
+fi
+xcodebuild -jobs 2 EXCLUDED_SOURCE_FILE_NAMES="$EXCLUDED_ASSETS" \
   -project "$ROOT_DIR/iOSEnvCheck.xcodeproj" \
   -target "$SCHEME" -configuration Release -sdk iphoneos \
   SYMROOT="$STAGE/Products" OBJROOT="$STAGE/Intermediates" \
@@ -22,6 +28,10 @@ xcodebuild -jobs 2 \
 
 APP="$STAGE/Products/Release-iphoneos/$SCHEME.app"
 test -s "$APP/GoldenManifest.json"
+if [[ -n "$EXCLUDED_ASSETS" ]]; then
+  python3 "$ROOT_DIR/scripts/package_icons.py" "$APP"
+  python3 "$ROOT_DIR/scripts/generate_golden_manifest.py" "$APP"
+fi
 mkdir "$STAGE/Payload"
 /usr/bin/ditto --norsrc --noextattr "$APP" "$STAGE/Payload/$SCHEME.app"
 (cd "$STAGE" && /usr/bin/zip -q -r -X -y candidate.ipa Payload)
